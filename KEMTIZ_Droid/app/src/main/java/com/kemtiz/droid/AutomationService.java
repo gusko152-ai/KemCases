@@ -333,6 +333,10 @@ public class AutomationService extends Service {
             log("[SKIP] Недостаточный безопасный запас");
             schedule(integer("loop_delay_ms", 350)); return;
         }
+        if (balanceStableCount < 2) {
+            log("[SKIP] Баланс пока не подтверждён стабильным OCR");
+            schedule(integer("loop_delay_ms", 350)); return;
+        }
         if (!KemtizEngine.balanceCovers(s.balance, lockedPrice)) {
             log("[SKIP] Недостаточно голды для заявки");
             schedule(integer("loop_delay_ms", 350)); return;
