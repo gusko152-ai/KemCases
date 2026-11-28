@@ -56,10 +56,11 @@ public class AutomationService extends Service {
     private long lastRefresh = 0L;
     private long orderStarted = 0L;
     private long lastCancelTap = 0L;
-    private int screenWidth = 1640;
-    private int screenHeight = 720;
-    private int displayWidth = 1640;
-    private int displayHeight = 720;
+    private int screenWidth = 1600;
+    private int screenHeight = 900;
+    private int displayWidth = 1600;
+    private int displayHeight = 900;
+    private int captureFailures = 0;
     private int cancelThreshold = 230;
     private int errorThreshold = 230;
 
@@ -87,9 +88,9 @@ public class AutomationService extends Service {
                 stopAutomation();
                 return START_NOT_STICKY;
             }
-            tap("open_order", 1493, 129);
+            tap("open_order", 1474, 124);
             handler.postDelayed(() -> {
-                tap("price_input", 786, 300);
+                tap("price_input", 767, 383);
                 handler.postDelayed(this::scan, Math.max(300, integer("keyboard_delay_ms", 1000)));
             }, integer("open_order_delay_ms", 200));
         }
@@ -108,8 +109,18 @@ public class AutomationService extends Service {
         }
     }
 
+    private void updateOverlayStatus(String value) {
+        try {
+            Intent statusIntent = new Intent(this, OverlayControlService.class);
+            statusIntent.setAction("status");
+            statusIntent.putExtra("status", value);
+            startService(statusIntent);
+        } catch (Exception ignored) { }
+    }
+
     private void stopAutomation() {
         running = false;
+        updateOverlayStatus("● ОСТАНОВЛЕН");
         busy = false;
         handler.removeCallbacksAndMessages(null);
         stopForeground(true);
@@ -130,8 +141,8 @@ public class AutomationService extends Service {
         catch (Exception e) { return fallback; }
     }
     private void loadConfig() {
-        screenWidth = Math.max(1, integer("screen_width", 1640));
-        screenHeight = Math.max(1, integer("screen_height", 720));
+        screenWidth = Math.max(1, integer("screen_width", 1600));
+        screenHeight = Math.max(1, integer("screen_height", 900));
         cancelThreshold = integer("cancel_white_threshold", 230);
         errorThreshold = integer("error_white_threshold", 230);
     }
@@ -193,18 +204,28 @@ public class AutomationService extends Service {
         a.captureFrame(new KemtizAccessibilityService.FrameCallback() {
             @Override public void success(Bitmap frame) { recognize(frame); }
             @Override public void failure(String error) {
-                busy = false; log("Снимок экрана: " + error); schedule(integer("loop_delay_ms", 350));
+                busy = false;
+                captureFailures++;
+                log("Снимок экрана: " + error);
+                if (captureFailures >= 5) {
+                    log("ОШИБКА: захват экрана не работает. Останавливаю цикл; заново выдай разрешение на захват.");
+                    updateOverlayStatus("● ОШИБКА ЗАХВАТА");
+                    stopAutomation();
+                    return;
+                }
+                schedule(integer("loop_delay_ms", 350));
             }
         });
     }
 
     private void recognize(Bitmap frame) {
         if (!running) { frame.recycle(); busy = false; return; }
+        captureFailures = 0;
         int w = frame.getWidth(), h = frame.getHeight();
         displayWidth = w; displayHeight = h;
         Sample s = new Sample();
         s.width = w; s.height = h;
-        s.cancelMarker = whiteAt(frame, "cancel_check", 1509, 198, cancelThreshold);
+        s.cancelMarker = whiteAt(frame, "cancel_check", 1467, 198, cancelThreshold);
         s.errorPopup = whiteAt(frame, "error_point", 823, 480, errorThreshold);
         int[][] rs = {
                 scaledRect(rect("request", "1279,113,1366,143"), w, h),
@@ -272,6 +293,7 @@ public class AutomationService extends Service {
             log("[INIT] Баланс " + KemtizEngine.format(s.balance) + " G");
             log("[INIT] Заявка " + KemtizEngine.format(previousRequest) + " / минимум " + KemtizEngine.format(minimumPrice));
             initialized = true;
+            updateOverlayStatus("● РАБОТАЕТ");
             lastRefresh = System.currentTimeMillis();
             schedule(integer("loop_delay_ms", 350));
             return;
@@ -377,13 +399,13 @@ public class AutomationService extends Service {
         lastOwnPrice = lockedPrice;
         ownPriceGuard = true;
         log("[ORDER] Попытка " + attempt + " из " + integer("max_repeat_orders", 2));
-        tap("price_input", 786, 300);
+        tap("price_input", 767, 383);
         handler.postDelayed(() -> {
             KemtizAccessibilityService a = KemtizAccessibilityService.active;
             if (a == null) { stopAutomation(); return; }
-            a.pastePriceAt(KemtizEngine.format(lockedPrice), 786, 300, screenWidth, screenHeight, displayWidth, displayHeight);
+            a.pastePriceAt(KemtizEngine.format(lockedPrice), 767, 383, screenWidth, screenHeight, displayWidth, displayHeight);
             handler.postDelayed(() -> {
-                tap("confirm", 826, 494);
+                tap("confirm", 792, 606);
                 handler.postDelayed(() -> {
                     orderStarted = System.currentTimeMillis();
                     log("[ORDER] Отправлена цена " + KemtizEngine.format(lockedPrice));
@@ -419,7 +441,7 @@ public class AutomationService extends Service {
             return;
         }
         if (System.currentTimeMillis() - lastCancelTap >= integer("cancel_retry_interval_ms", 300)) {
-            tap("cancel", 1509, 198);
+            tap("cancel", 1467, 198);
             lastCancelTap = System.currentTimeMillis();
             log("[CANCEL] Повторная попытка отмены");
         }
@@ -441,7 +463,7 @@ public class AutomationService extends Service {
                 minimumAtCatch = min;
                 log("[REPEAT] Та же цена подтверждена — вторая попытка разрешена");
                 handler.postDelayed(() -> {
-                    tap("open_order", 1493, 129);
+                    tap("open_order", 1474, 124);
                     handler.postDelayed(() -> {
                         tap("price_input", 786, 300);
                         handler.postDelayed(() -> placeAttempt(s.balance, s.width, s.height), integer("keyboard_delay_ms", 1000));
@@ -469,7 +491,7 @@ public class AutomationService extends Service {
     }
 
     private void closeAndReopen() {
-        tap("close", 1232, 185);
+        tap("close", 1203, 281);
         handler.postDelayed(() -> {
             tap("close", 1232, 185);
             handler.postDelayed(() -> {
