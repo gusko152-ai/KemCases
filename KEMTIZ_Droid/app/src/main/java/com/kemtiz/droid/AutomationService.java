@@ -421,10 +421,10 @@ public class AutomationService extends Service {
         lastOwnPrice = lockedPrice;
         ownPriceGuard = true;
         log("[ORDER] Попытка " + attempt + " из " + integer("max_repeat_orders", 2));
-        tap("price_input", 767, 383);
         handler.postDelayed(() -> {
             KemtizAccessibilityService a = KemtizAccessibilityService.active;
             if (a == null) { stopAutomation(); return; }
+            // pastePriceAt performs the single field tap itself; avoid double-tapping the input. 
             a.pastePriceAt(KemtizEngine.format(lockedPrice), 767, 383, screenWidth, screenHeight, displayWidth, displayHeight);
             handler.postDelayed(() -> {
                 tap("confirm", 792, 606);
