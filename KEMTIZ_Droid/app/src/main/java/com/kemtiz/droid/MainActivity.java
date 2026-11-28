@@ -136,21 +136,21 @@ public class MainActivity extends Activity {
             addText(form,"Проверяй эти значения перед запуском автоматизации.",11,muted,false);
         } else if(settingsPage==SET_COORDS) {
             addText(form,"РАЗМЕР ЭКРАНА",11,accent,true);
-            field(form,"screen_width","Базовая ширина","1640",InputType.TYPE_CLASS_NUMBER);
-            field(form,"screen_height","Базовая высота","720",InputType.TYPE_CLASS_NUMBER);
+            field(form,"screen_width","Базовая ширина","1600",InputType.TYPE_CLASS_NUMBER);
+            field(form,"screen_height","Базовая высота","900",InputType.TYPE_CLASS_NUMBER);
             field(form,"cancel_white_threshold","Порог белого маркера отмены (0–255)","230",InputType.TYPE_CLASS_NUMBER);
             field(form,"error_white_threshold","Порог белого маркера ошибки (0–255)","230",InputType.TYPE_CLASS_NUMBER);
             addText(form,"OCR-ОБЛАСТИ  •  X1,Y1,X2,Y2",11,accent,true);
-            field(form,"request","Область цены заявки","1279,113,1366,143",InputType.TYPE_CLASS_TEXT);
-            field(form,"minimum","Область минимальной цены","738,279,837,309",InputType.TYPE_CLASS_TEXT);
-            field(form,"balance","Область баланса","1457,25,1556,57",InputType.TYPE_CLASS_TEXT);
+            field(form,"request","Область цены заявки","1229,110,1332,134",InputType.TYPE_CLASS_TEXT);
+            field(form,"minimum","Область минимальной цены","706,368,831,396",InputType.TYPE_CLASS_TEXT);
+            field(form,"balance","Область баланса","1419,26,1519,53",InputType.TYPE_CLASS_TEXT);
             addText(form,"ТОЧКИ НАЖАТИЙ  •  X,Y",11,accent,true);
-            field(form,"open_order","Открыть окно рынка","1493,129",InputType.TYPE_CLASS_TEXT);
-            field(form,"confirm","Подтвердить заявку","826,494",InputType.TYPE_CLASS_TEXT);
-            field(form,"cancel","Отменить заявку","1509,198",InputType.TYPE_CLASS_TEXT);
-            field(form,"price_input","Поле ввода цены","786,300",InputType.TYPE_CLASS_TEXT);
-            field(form,"close","Закрыть окно","1232,185",InputType.TYPE_CLASS_TEXT);
-            field(form,"cancel_check","Точка проверки маркера","1509,198",InputType.TYPE_CLASS_TEXT);
+            field(form,"open_order","Открыть окно рынка","1474,124",InputType.TYPE_CLASS_TEXT);
+            field(form,"confirm","Подтвердить заявку","792,606",InputType.TYPE_CLASS_TEXT);
+            field(form,"cancel","Отменить заявку","1467,198",InputType.TYPE_CLASS_TEXT);
+            field(form,"price_input","Поле ввода цены","767,383",InputType.TYPE_CLASS_TEXT);
+            field(form,"close","Закрыть окно","1203,281",InputType.TYPE_CLASS_TEXT);
+            field(form,"cancel_check","Точка проверки маркера","1467,198",InputType.TYPE_CLASS_TEXT);
         } else {
             addText(form,"ТАЙМИНГИ  •  МИЛЛИСЕКУНДЫ",11,accent,true);
             field(form,"order_cancel_wait_ms","Ожидание до отмены заявки","1500",InputType.TYPE_CLASS_NUMBER);
