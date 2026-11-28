@@ -61,6 +61,8 @@ public class AutomationService extends Service {
     private int displayWidth = 1600;
     private int displayHeight = 900;
     private int captureFailures = 0;
+    private int scanAttempts = 0;
+    private int ocrMissCount = 0;
     private int cancelThreshold = 230;
     private int errorThreshold = 230;
 
@@ -88,11 +90,14 @@ public class AutomationService extends Service {
                 stopAutomation();
                 return START_NOT_STICKY;
             }
+            updateOverlayStatus("● ОТКРЫВАЮ РЫНОК");
+            log("[START] Открываю рынок; поле ввода цены не трогаю до реальной заявки");
             tap("open_order", 1474, 124);
             handler.postDelayed(() -> {
-                tap("price_input", 767, 383);
-                handler.postDelayed(this::scan, Math.max(300, integer("keyboard_delay_ms", 1000)));
-            }, integer("open_order_delay_ms", 200));
+                if (!running) return;
+                updateOverlayStatus("● СКАНИРУЮ РЫНОК");
+                scan();
+            }, Math.max(500, integer("open_order_delay_ms", 700)));
         }
         return START_STICKY;
     }
@@ -201,6 +206,8 @@ public class AutomationService extends Service {
         KemtizAccessibilityService a = KemtizAccessibilityService.active;
         if (a == null) { log("Служба доступности отключена"); stopAutomation(); return; }
         busy = true;
+        scanAttempts++;
+        if (!initialized) updateOverlayStatus("● СКАНИРУЮ РЫНОК");
         a.captureFrame(new KemtizAccessibilityService.FrameCallback() {
             @Override public void success(Bitmap frame) { recognize(frame); }
             @Override public void failure(String error) {
@@ -268,9 +275,19 @@ public class AutomationService extends Service {
         busy = false;
         if (!running) return;
         if (s.request <= 0f || s.minimum <= 0f || s.balance <= 0f) {
-            log("OCR пропуск: заявка='" + s.requestText + "' минимум='" + s.minimumText + "' баланс='" + s.balanceText + "'");
-            schedule(500);
+            ocrMissCount++;
+            updateOverlayStatus("● OCR НЕ ЧИТАЕТ ВСЕ ПОЛЯ");
+            if (ocrMissCount == 1 || ocrMissCount % 5 == 0) {
+                log("[OCR " + ocrMissCount + "] Не все поля распознаны. Заявка='" + s.requestText
+                        + "' / минимум='" + s.minimumText + "' / баланс='" + s.balanceText + "'");
+                log("[OCR] Проверь прямоугольники областей на вкладке Настройки → Координаты.");
+            }
+            schedule(700);
             return;
+        }
+        if (ocrMissCount > 0) {
+            log("[OCR] Все три области снова читаются.");
+            ocrMissCount = 0;
         }
         updateStableValues(s);
         if (s.balance > 0f) {
@@ -287,13 +304,18 @@ public class AutomationService extends Service {
         }
 
         if (!initialized) {
-            if (minimumStableCount < 2 || balanceStableCount < 2) { schedule(250); return; }
+            if (minimumStableCount < 2 || balanceStableCount < 2) {
+                updateOverlayStatus("● ПОДТВЕРЖДАЮ OCR");
+                schedule(300);
+                return;
+            }
             minimumPrice = s.minimum;
             previousRequest = s.request;
             log("[INIT] Баланс " + KemtizEngine.format(s.balance) + " G");
             log("[INIT] Заявка " + KemtizEngine.format(previousRequest) + " / минимум " + KemtizEngine.format(minimumPrice));
             initialized = true;
             updateOverlayStatus("● РАБОТАЕТ");
+            log("[INIT] OCR подтверждён. Мониторинг рынка начат.");
             lastRefresh = System.currentTimeMillis();
             schedule(integer("loop_delay_ms", 350));
             return;
@@ -465,9 +487,8 @@ public class AutomationService extends Service {
                 handler.postDelayed(() -> {
                     tap("open_order", 1474, 124);
                     handler.postDelayed(() -> {
-                        tap("price_input", 786, 300);
-                        handler.postDelayed(() -> placeAttempt(s.balance, s.width, s.height), integer("keyboard_delay_ms", 1000));
-                    }, integer("open_order_delay_ms", 200));
+                        if (running && orderActive) placeAttempt(s.balance, s.width, s.height);
+                    }, Math.max(500, integer("open_order_delay_ms", 700)));
                 }, integer("repeat_after_cancel_wait_ms", 500));
                 return;
             }
@@ -493,13 +514,14 @@ public class AutomationService extends Service {
     private void closeAndReopen() {
         tap("close", 1203, 281);
         handler.postDelayed(() -> {
+            if (!running) return;
             tap("close", 1203, 281);
             handler.postDelayed(() -> {
-                tap("open_order", 1493, 129);
-                handler.postDelayed(() -> tap("price_input", 786, 300),
-                        integer("open_order_delay_ms", 200));
-            }, integer("refresh_gap_ms", 300));
-        }, integer("refresh_gap_ms", 300));
+                if (!running) return;
+                tap("open_order", 1474, 124);
+                updateOverlayStatus("● ОБНОВЛЯЮ РЫНОК");
+            }, Math.max(250, integer("refresh_gap_ms", 300)));
+        }, Math.max(250, integer("refresh_gap_ms", 300)));
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
