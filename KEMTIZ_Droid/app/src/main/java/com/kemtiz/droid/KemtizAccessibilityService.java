@@ -76,17 +76,56 @@ public class KemtizAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo root=getRootInActiveWindow();
             if(root!=null) {
                 AccessibilityNodeInfo node=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
+                boolean pasted=false;
                 if(node!=null) {
                     Bundle args=new Bundle();
                     args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
-                    boolean set=node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);
-                    if(!set) node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
-                } else {
+                    pasted=node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);
+                    if(!pasted) pasted=node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                }
+                if(!pasted) {
                     root.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                    // Some emulator game fields expose the Android clipboard menu only after a long press.
+                    float sx=(float)actualW/refW, sy=(float)actualH/refH;
+                    longPress(x*sx,y*sy,650);
+                    main.postDelayed(() -> {
+                        AccessibilityNodeInfo menu=getRootInActiveWindow();
+                        if(menu!=null) {
+                            clickPasteMenu(menu);
+                            menu.recycle();
+                        }
+                    },350);
                 }
                 root.recycle();
+            } else {
+                float sx=(float)actualW/refW, sy=(float)actualH/refH;
+                longPress(x*sx,y*sy,650);
+                main.postDelayed(() -> {
+                    AccessibilityNodeInfo menu=getRootInActiveWindow();
+                    if(menu!=null) { clickPasteMenu(menu); menu.recycle(); }
+                },350);
             }
         },250);
+    }
+
+    private boolean clickPasteMenu(AccessibilityNodeInfo node) {
+        if(node==null) return false;
+        CharSequence text=node.getText();
+        CharSequence desc=node.getContentDescription();
+        String label=(text==null?"":text.toString())+" "+(desc==null?"":desc.toString());
+        String lower=label.toLowerCase(java.util.Locale.ROOT);
+        if(lower.contains("paste") || lower.contains("вставить")) {
+            return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        for(int i=0;i<node.getChildCount();i++) {
+            AccessibilityNodeInfo child=node.getChild(i);
+            if(child!=null) {
+                boolean done=clickPasteMenu(child);
+                child.recycle();
+                if(done) return true;
+            }
+        }
+        return false;
     }
 
     public void captureFrame(FrameCallback cb) {
