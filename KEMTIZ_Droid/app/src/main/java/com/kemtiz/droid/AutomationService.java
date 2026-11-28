@@ -240,8 +240,8 @@ public class AutomationService extends Service {
             @Override public void success(Bitmap frame){
                 if(!running){frame.recycle();return;}
                 displayWidth=frame.getWidth(); displayHeight=frame.getHeight();
-                float[] order=findColorCenter(frame,.78f,.105f,.995f,.205f,0);
-                float[] close=findColorCenter(frame,.78f,.27f,.92f,.43f,2);
+                float[] order=findColorCenter(frame,.78f,.14f,.995f,.22f,0);
+                float[] close=findColorCenter(frame,.68f,.27f,.80f,.43f,2);
                 if(order!=null){
                     marketOrderX=order[0]*screenWidth/frame.getWidth(); marketOrderY=order[1]*screenHeight/frame.getHeight();
                     float[] cancel=findColorCenter(frame,.78f,.18f,.995f,.30f,1);
@@ -294,14 +294,14 @@ public class AutomationService extends Service {
         displayWidth = w; displayHeight = h;
         Sample s = new Sample();
         s.width = w; s.height = h;
-        float[] order=findColorCenter(frame,.78f,.105f,.995f,.205f,0);
+        float[] order=findColorCenter(frame,.78f,.14f,.995f,.22f,0);
         if(order!=null){marketOrderX=order[0]*screenWidth/w;marketOrderY=order[1]*screenHeight/h;}
         float[] cancel=findColorCenter(frame,.78f,.18f,.995f,.30f,1);
         s.cancelMarker=cancel!=null;
         if(cancel!=null){cancelX=cancel[0]*screenWidth/w;cancelY=cancel[1]*screenHeight/h;}
         float[] submit=findColorCenter(frame,.38f,.62f,.76f,.84f,0);
         if(submit!=null){confirmX=submit[0]*screenWidth/w;confirmY=submit[1]*screenHeight/h;}
-        float[] close=findColorCenter(frame,.78f,.27f,.92f,.43f,2);
+        float[] close=findColorCenter(frame,.68f,.27f,.80f,.43f,2);
         if(close!=null){closeX=close[0]*screenWidth/w;closeY=close[1]*screenHeight/h;}
         int[][] rs = {
                 cropAround(marketOrderX*w/screenWidth-190,marketOrderY*h/screenHeight-5,65,17,w,h),
