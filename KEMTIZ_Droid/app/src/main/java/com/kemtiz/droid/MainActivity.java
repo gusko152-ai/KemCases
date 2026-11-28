@@ -83,8 +83,8 @@ public class MainActivity extends Activity {
         addText(status,"СОСТОЯНИЕ ПРИЛОЖЕНИЯ",10,muted,true);
         addText(status,"Готов к запуску",18,accent,true);
         addText(status,"Перед стартом проверь доступность и захват экрана.",12,muted,false);
-        addAction(status,"▶   ЗАПУСТИТЬ МОНИТОРИНГ",accent,v->{save();startService(new Intent(this,AutomationService.class));});
-        addAction(status,"■   ОСТАНОВИТЬ МОНИТОРИНГ",0xffe26d78,v->{Intent i=new Intent(this,AutomationService.class);i.setAction("stop");startService(i);});
+        addAction(status,"ОТКРЫТЬ ПЛАВАЮЩЕЕ ОКНО KEMTIZ",accent,v->{save();if(Build.VERSION.SDK_INT>=23&&!Settings.canDrawOverlays(this)){startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));logLine("Разреши отображение поверх других окон, затем снова нажми кнопку.");return;}Intent i=new Intent(this,OverlayControlService.class);i.setAction("show");if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);});
+        addText(status,"Торговый цикл запускается только кнопкой СТАРТ в плавающем окне.",11,muted,false);
         LinearLayout quick=card(content);
         addText(quick,"БЫСТРЫЕ ДЕЙСТВИЯ",10,muted,true);
         addAction(quick,"Проверить OCR",0xff293b55,v->testOcr());
