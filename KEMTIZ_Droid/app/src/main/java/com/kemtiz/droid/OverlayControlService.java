@@ -31,6 +31,10 @@ public class OverlayControlService extends Service {
         String action=intent==null?"show":intent.getAction();
         if("start".equals(action)) startAutomation();
         else if("stop".equals(action)) stopAutomation();
+        else if("status".equals(action)) {
+            String value=intent==null?null:intent.getStringExtra("status");
+            if(status!=null&&value!=null) status.setText(value);
+        }
         else if("close".equals(action)) { stopAutomation(); removeAll(); stopSelf(); }
         else showPanel();
         return START_STICKY;
@@ -162,6 +166,16 @@ public class OverlayControlService extends Service {
 
     private void startAutomation() {
         if(automationRunning)return;
+        if(KemtizAccessibilityService.active==null) {
+            if(status!=null)status.setText("● ВКЛЮЧИ ДОСТУПНОСТЬ");
+            MainActivity.logLine("Запуск отменён: включи службу специальных возможностей.");
+            return;
+        }
+        if(!KemtizAccessibilityService.isScreenCaptureReady()) {
+            if(status!=null)status.setText("● НЕТ ЗАХВАТА ЭКРАНА");
+            MainActivity.logLine("Запуск отменён: сначала разреши захват экрана во вкладке Подключение.");
+            return;
+        }
         Intent i=new Intent(this,AutomationService.class);
         if(Build.VERSION.SDK_INT>=26)startForegroundService(i);else startService(i);
         automationRunning=true;
