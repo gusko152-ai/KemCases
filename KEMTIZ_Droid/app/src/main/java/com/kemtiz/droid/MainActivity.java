@@ -45,9 +45,9 @@ public class MainActivity extends Activity {
         android.content.SharedPreferences.Editor e=p.edit();
         replaceIfOld(e,p,"screen_width","1640","1600");
         replaceIfOld(e,p,"screen_height","720","900");
-        replaceIfOld(e,p,"request","1279,113,1366,143","1229,110,1332,134");
+        replaceIfOld(e,p,"request","1229,110,1332,134","1217,102,1347,136");
         replaceIfOld(e,p,"minimum","706,368,831,396","755,396,965,464");
-        replaceIfOld(e,p,"balance","1457,25,1556,57","1419,26,1519,53");
+        replaceIfOld(e,p,"balance","1419,26,1519,53","1404,21,1544,55");
         replaceIfOld(e,p,"open_order","1493,129","1474,124");
         replaceIfOld(e,p,"confirm","792,606","900,665");
         replaceIfOld(e,p,"cancel","1509,198","1467,198");
@@ -165,11 +165,11 @@ public class MainActivity extends Activity {
             field(form,"cancel_white_threshold","Порог белого маркера отмены (0–255)","230",InputType.TYPE_CLASS_NUMBER);
             field(form,"error_white_threshold","Порог белого маркера ошибки (0–255)","230",InputType.TYPE_CLASS_NUMBER);
             addText(form,"OCR-ОБЛАСТИ  •  X1,Y1,X2,Y2",11,accent,true);
-            field(form,"request","Область цены заявки","1229,110,1332,134",InputType.TYPE_CLASS_TEXT);
+            field(form,"request","Область цены заявки","1217,102,1347,136",InputType.TYPE_CLASS_TEXT);
             field(form,"minimum","Область минимальной цены","755,396,965,464",InputType.TYPE_CLASS_TEXT);
-            field(form,"balance","Область баланса","1419,26,1519,53",InputType.TYPE_CLASS_TEXT);
+            field(form,"balance","Область баланса","1404,21,1544,55",InputType.TYPE_CLASS_TEXT);
             addText(form,"ТОЧКИ НАЖАТИЙ  •  X,Y",11,accent,true);
-            field(form,"open_order","Открыть окно рынка","1474,124",InputType.TYPE_CLASS_TEXT);
+            field(form,"open_order","Кнопка «Заказать» на рынке","1474,124",InputType.TYPE_CLASS_TEXT);
             field(form,"confirm","Подтвердить заявку","900,665",InputType.TYPE_CLASS_TEXT);
             field(form,"cancel","Отменить заявку","1467,198",InputType.TYPE_CLASS_TEXT);
             field(form,"price_input","Поле ввода цены","860,430",InputType.TYPE_CLASS_TEXT);
