@@ -25,7 +25,7 @@ public class AutomationService extends Service {
             startForeground(7,n);
         }
     }
-    private int delay(){return getSharedPreferences("kemtiz",0).getInt("loop_delay_ms",350);}
+    private int delay(){try{return Integer.parseInt(getSharedPreferences("kemtiz",0).getString("loop_delay_ms","350"));}catch(Exception e){return 350;}}
     private void tick(){
         if(!running||busy)return;
         KemtizAccessibilityService a=KemtizAccessibilityService.active;
