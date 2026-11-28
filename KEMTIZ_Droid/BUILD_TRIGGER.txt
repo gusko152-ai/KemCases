@@ -1,0 +1,1 @@
+Build trigger for the latest KEMTIZ Droid APK, including the floating coordinate pipette.
