@@ -343,6 +343,12 @@ public class AutomationService extends Service {
     private void handleSample(Sample s, int w, int h) {
         busy = false;
         if (!running) return;
+        if (!initialized && calibrationStartedAt > 0L
+                && System.currentTimeMillis() - calibrationStartedAt > 10000L) {
+            log("[STARTUP] Общий лимит запуска 10 секунд превышен. Останавливаюсь без торговых действий.");
+            stopAutomation();
+            return;
+        }
         // The game closes the price dialog after an order is submitted.
         // Keep the last confirmed minimum price while monitoring the live request and balance.
         if (s.minimum <= 0f && minimumPrice > 0f) {
@@ -352,12 +358,6 @@ public class AutomationService extends Service {
         if (s.request <= 0f || s.minimum <= 0f || s.balance <= 0f) {
             ocrMissCount++;
             updateOverlayStatus("● OCR НЕ ЧИТАЕТ ВСЕ ПОЛЯ");
-            if (!initialized && calibrationStartedAt > 0L
-                    && System.currentTimeMillis() - calibrationStartedAt > 10000L) {
-                log("[STARTUP] За 10 секунд не удалось распознать заявку, минимум и баланс. Останавливаюсь без торговых действий.");
-                stopAutomation();
-                return;
-            }
             if (ocrMissCount == 1 || ocrMissCount % 5 == 0) {
                 log("[OCR " + ocrMissCount + "] Не все поля распознаны. Заявка='" + s.requestText
                         + "' / минимум='" + s.minimumText + "' / баланс='" + s.balanceText + "'");
