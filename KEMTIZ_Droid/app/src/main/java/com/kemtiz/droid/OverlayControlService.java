@@ -83,8 +83,9 @@ public class OverlayControlService extends Service {
         if(start!=null) start.setText("■  СТОП");
     }
     private void stopAutomation() {
+        if(!automationRunning) return;
         Intent i=new Intent(this,AutomationService.class);i.setAction("stop");
-        if(Build.VERSION.SDK_INT>=26) startForegroundService(i); else startService(i);
+        startService(i);
         automationRunning=false;
         if(status!=null) status.setText("ОСТАНОВЛЕН");
         if(start!=null) start.setText("▶  СТАРТ");
