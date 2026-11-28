@@ -50,6 +50,10 @@ public class KemtizAccessibilityService extends AccessibilityService {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader.getSurface(), null, null);
     }
 
+    public static synchronized boolean isScreenCaptureReady() {
+        return projection != null && virtualDisplay != null && imageReader != null;
+    }
+
     public static synchronized void stopScreenCapture() {
         if (virtualDisplay != null) { virtualDisplay.release(); virtualDisplay = null; }
         if (imageReader != null) { imageReader.close(); imageReader = null; }
