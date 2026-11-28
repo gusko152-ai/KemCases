@@ -2,95 +2,253 @@ package com.kemtiz.droid;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.net.Uri;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_SCREEN_CAPTURE = 7001;
-    private static TextView log;
-    private final Map<String,EditText> inputs=new LinkedHashMap<>();
-    @Override public void onCreate(Bundle state){
+    private static final int NAV_HOME=0, NAV_CONNECT=1, NAV_SETTINGS=2, NAV_LOG=3;
+    private static final int SET_TRADE=0, SET_COORDS=1, SET_DELAYS=2;
+    private static TextView logView;
+    private LinearLayout root, header, content, bottomNav;
+    private final Map<String,EditText> inputs = new LinkedHashMap<>();
+    private int currentPage=NAV_HOME, settingsPage=SET_TRADE;
+
+    private final int bg=0xff0b1220, panel=0xff151f30, panel2=0xff1c2a40;
+    private final int accent=0xff54d6a0, text=0xfff2f6fc, muted=0xff9eacc0;
+
+    @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xff101827);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setPadding(14,12,14,12);root.setBackgroundColor(0xfff3f5f9);
-        TextView title=new TextView(this);title.setText("KEMTIZ DROID");title.setTextSize(25);title.setTextColor(0xff101827);root.addView(title);
-        TextView sub=new TextView(this);sub.setText("Android APK • BlueStacks • OCR • настройки координат и задержек");sub.setTextSize(12);root.addView(sub);
-        addButton(root,"ВКЛЮЧИТЬ СЛУЖБУ ДОСТУПНОСТИ",v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        addButton(root,"РАЗРЕШЕНИЕ ПОВЕРХ ОКОН",v->{if(Build.VERSION.SDK_INT>=23)startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));});
-        addButton(root,"СОХРАНИТЬ НАСТРОЙКИ",v->save());
-        addButton(root,"РАЗРЕШИТЬ ЗАХВАТ ЭКРАНА (НУЖНО ДЛЯ NOUGAT)",v->{
+        getWindow().setStatusBarColor(bg);
+        getWindow().setNavigationBarColor(bg);
+        buildShell();
+        showPage(NAV_HOME);
+    }
+
+    private void buildShell() {
+        root=new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setBackgroundColor(bg);
+        root.setPadding(dp(16),dp(12),dp(16),dp(8));
+        header=new LinearLayout(this); header.setOrientation(LinearLayout.VERTICAL);
+        TextView brand=label("KEMTIZ",25,text,true);
+        TextView subtitle=label("DROID  •  MARKET AUTOMATION",10,muted,true);
+        header.addView(brand); header.addView(subtitle);
+        root.addView(header);
+        View line=new View(this); line.setBackgroundColor(0xff29364b);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1)); lp.topMargin=dp(12);lp.bottomMargin=dp(8);root.addView(line,lp);
+        content=new LinearLayout(this);content.setOrientation(1);
+        ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(content);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        bottomNav=new LinearLayout(this);bottomNav.setOrientation(LinearLayout.HORIZONTAL);bottomNav.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams navlp=new LinearLayout.LayoutParams(-1,dp(58));navlp.topMargin=dp(8);root.addView(bottomNav,navlp);
+        setContentView(root);
+        addNav("Главная",NAV_HOME);addNav("Подключение",NAV_CONNECT);addNav("Настройки",NAV_SETTINGS);addNav("Журнал",NAV_LOG);
+    }
+
+    private void addNav(String name,int page) {
+        TextView b=label(name,11,muted,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(4),0,dp(4),0);
+        b.setOnClickListener(v->{saveIfNeeded();showPage(page);});
+        bottomNav.addView(b,new LinearLayout.LayoutParams(0,-1,1));
+    }
+
+    private void showPage(int page) {
+        currentPage=page;content.removeAllViews();inputs.clear();
+        for(int i=0;i<bottomNav.getChildCount();i++) {
+            TextView item=(TextView)bottomNav.getChildAt(i);
+            item.setTextColor(i==page?accent:muted);
+            item.setBackground(i==page?rounded(panel2,dp(12)):null);
+        }
+        if(page==NAV_HOME) buildHome();
+        else if(page==NAV_CONNECT) buildConnection();
+        else if(page==NAV_SETTINGS) buildSettings();
+        else buildLog();
+    }
+
+    private void buildHome() {
+        addText(content,"Панель управления",21,text,true);
+        addText(content,"Управляй KEMTIZ с одного экрана",12,muted,false);
+        LinearLayout status=card(content);
+        addText(status,"СОСТОЯНИЕ ПРИЛОЖЕНИЯ",10,muted,true);
+        addText(status,"Готов к запуску",18,accent,true);
+        addText(status,"Перед стартом проверь доступность и захват экрана.",12,muted,false);
+        addAction(status,"▶   ЗАПУСТИТЬ МОНИТОРИНГ",accent,v->{save();startService(new Intent(this,AutomationService.class));});
+        addAction(status,"■   ОСТАНОВИТЬ МОНИТОРИНГ",0xffe26d78,v->{Intent i=new Intent(this,AutomationService.class);i.setAction("stop");startService(i);});
+        LinearLayout quick=card(content);
+        addText(quick,"БЫСТРЫЕ ДЕЙСТВИЯ",10,muted,true);
+        addAction(quick,"Проверить OCR",0xff293b55,v->testOcr());
+        addAction(quick,"Открыть настройки",0xff293b55,v->showPage(NAV_SETTINGS));
+        addAction(quick,"Настроить подключение",0xff293b55,v->showPage(NAV_CONNECT));
+        LinearLayout info=card(content);
+        addText(info,"Перед первой торговлей",14,text,true);
+        addText(info,"1. Включи службу доступности.\n2. Разреши захват экрана.\n3. Проверь OCR и координаты.\n4. Только после проверки запускай мониторинг.",12,muted,false);
+    }
+
+    private void buildConnection() {
+        addText(content,"Подключение",21,text,true);
+        addText(content,"Однократная настройка разрешений BlueStacks",12,muted,false);
+        LinearLayout a=card(content);
+        addText(a,"01  СЛУЖБА ДОСТУПНОСТИ",11,accent,true);
+        addText(a,"Нужна для нажатий и вставки цены.",13,text,false);
+        addAction(a,"Открыть настройки доступности",accent,v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        LinearLayout b=card(content);
+        addText(b,"02  ЗАХВАТ ЭКРАНА",11,accent,true);
+        addText(b,"Разреши KEMTIZ получать изображение экрана через системное окно Android.",13,text,false);
+        addAction(b,"Разрешить захват экрана",accent,v->{
             MediaProjectionManager manager=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
             startActivityForResult(manager.createScreenCaptureIntent(),REQUEST_SCREEN_CAPTURE);
         });
-        addButton(root,"ТЕСТ СКРИНШОТА И OCR",v->{KemtizAccessibilityService a=KemtizAccessibilityService.active;if(a==null){logLine("Служба доступности выключена");return;}a.capture(new KemtizAccessibilityService.OcrCallback(){public void success(String t){logLine("OCR TEST: "+t);}public void failure(String e){logLine(e);}});});
-        addButton(root,"▶ ЗАПУСТИТЬ МОНИТОРИНГ",v->{save();startService(new Intent(this,AutomationService.class));});
-        addButton(root,"■ ОСТАНОВИТЬ",v->{Intent i=new Intent(this,AutomationService.class);i.setAction("stop");startService(i);});
-        ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(1);
-        section(body,"РАЗМЕР ЭКРАНА И КООРДИНАТЫ");
-        field(body,"screen_width","Базовая ширина экрана","1640");
-        field(body,"screen_height","Базовая высота экрана","720");
-        field(body,"cancel_white_threshold","Порог белого маркера отмены (0–255)","230");
-        field(body,"error_white_threshold","Порог белого маркера ошибки (0–255)","230");
-        section(body,"КООРДИНАТЫ — области: X1,Y1,X2,Y2; точки: X,Y");
-        field(body,"request","S1–S2: область цены заявки","1279,113,1366,143");
-        field(body,"minimum","S3–S4: область минимальной цены","738,279,837,309");
-        field(body,"balance","S5–S6: область баланса","1457,25,1556,57");
-        field(body,"open_order","S7: открыть окно","1493,129");
-        field(body,"confirm","S9: подтвердить","826,494");
-        field(body,"cancel","S10: отменить","1509,198");
-        field(body,"price_input","S12: поле ввода цены","786,300");
-        field(body,"close","CLOSE: закрыть окно","1232,185");
-        field(body,"cancel_check","CANCEL_CHECK: точка маркера","1509,198");
-        section(body,"ЗАДЕРЖКИ (мс)");
-        field(body,"order_cancel_wait_ms","Ожидание до отмены заявки","1500");
-        field(body,"repeat_after_cancel_wait_ms","Пауза перед второй попыткой","500");
-        field(body,"cancel_retry_interval_ms","Интервал повторной отмены","300");
-        field(body,"open_order_delay_ms","После открытия окна","200");
-        field(body,"refresh_gap_ms","Пауза между закрытиями","300");
-        field(body,"after_refresh_wait_ms","После обновления окна","1200");
-        field(body,"balance_check_interval_ms","Интервал проверки баланса","250");
-        field(body,"max_repeat_orders","Максимум попыток","2");
-        field(body,"keyboard_delay_ms","Ожидание поля ввода","1000");
-        field(body,"before_paste_delay_ms","Перед вставкой","300");
-        field(body,"after_paste_delay_ms","После вставки","300");
-        field(body,"after_confirm_delay_ms","После подтверждения","300");
-        field(body,"refresh_interval_ms","Обновление рынка","10000");
-        field(body,"loop_delay_ms","Интервал OCR-мониторинга","350");
-        field(body,"max_spend_extra_gold","Допуск расхода сверх цены (G)","0.10");
-        section(body,"ТОРГОВЫЕ ПАРАМЕТРЫ");
-        field(body,"increment_gold","Шаг повышения (G)","0.02");
-        field(body,"safe_zone_gold","Безопасная зона (G)","0.10");
-        field(body,"commission_rate","Комиссия (0.20 = 20%)","0.20");
-        load();scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        section(root,"ЖУРНАЛ");log=new TextView(this);log.setTextColor(0xffd1fae5);log.setTextSize(11);log.setPadding(8,8,8,8);log.setBackgroundColor(0xff101827);
-        ScrollView logs=new ScrollView(this);logs.addView(log);root.addView(logs,new LinearLayout.LayoutParams(-1,105));setContentView(root);
+        LinearLayout d=card(content);
+        addText(d,"03  ПОВЕРХ ДРУГИХ ОКОН",11,accent,true);
+        addText(d,"Дополнительное разрешение для будущих плавающих элементов.",13,text,false);
+        addAction(d,"Открыть разрешение поверх окон",0xff293b55,v->{if(Build.VERSION.SDK_INT>=23)startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));});
+        LinearLayout e=card(content);
+        addText(e,"04  ПРОВЕРКА",11,accent,true);
+        addText(e,"После выдачи разрешений проверь, что распознавание видит текст игры.",13,text,false);
+        addAction(e,"Запустить тест OCR",0xff293b55,v->testOcr());
     }
-    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+
+    private void buildSettings() {
+        addText(content,"Настройки",21,text,true);
+        addText(content,"Параметры разделены по назначению",12,muted,false);
+        LinearLayout tabs=new LinearLayout(this);tabs.setOrientation(LinearLayout.HORIZONTAL);
+        addTab(tabs,"Торговля",SET_TRADE);addTab(tabs,"Координаты",SET_COORDS);addTab(tabs,"Задержки",SET_DELAYS);
+        content.addView(tabs,new LinearLayout.LayoutParams(-1,dp(44)));
+        LinearLayout form=card(content);
+        if(settingsPage==SET_TRADE) {
+            addText(form,"ТОРГОВЫЕ ПРАВИЛА",11,accent,true);
+            field(form,"increment_gold","Шаг повышения цены (G)","0.02",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            field(form,"safe_zone_gold","Минимальный запас до минимума (G)","0.10",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            field(form,"commission_rate","Комиссия (0.20 = 20%)","0.20",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            field(form,"max_repeat_orders","Максимум попыток","2",InputType.TYPE_CLASS_NUMBER);
+            field(form,"max_spend_extra_gold","Допуск расхода сверх цены (G)","0.10",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            addText(form,"Проверяй эти значения перед запуском автоматизации.",11,muted,false);
+        } else if(settingsPage==SET_COORDS) {
+            addText(form,"РАЗМЕР ЭКРАНА",11,accent,true);
+            field(form,"screen_width","Базовая ширина","1640",InputType.TYPE_CLASS_NUMBER);
+            field(form,"screen_height","Базовая высота","720",InputType.TYPE_CLASS_NUMBER);
+            field(form,"cancel_white_threshold","Порог белого маркера отмены (0–255)","230",InputType.TYPE_CLASS_NUMBER);
+            field(form,"error_white_threshold","Порог белого маркера ошибки (0–255)","230",InputType.TYPE_CLASS_NUMBER);
+            addText(form,"OCR-ОБЛАСТИ  •  X1,Y1,X2,Y2",11,accent,true);
+            field(form,"request","Область цены заявки","1279,113,1366,143",InputType.TYPE_CLASS_TEXT);
+            field(form,"minimum","Область минимальной цены","738,279,837,309",InputType.TYPE_CLASS_TEXT);
+            field(form,"balance","Область баланса","1457,25,1556,57",InputType.TYPE_CLASS_TEXT);
+            addText(form,"ТОЧКИ НАЖАТИЙ  •  X,Y",11,accent,true);
+            field(form,"open_order","Открыть окно рынка","1493,129",InputType.TYPE_CLASS_TEXT);
+            field(form,"confirm","Подтвердить заявку","826,494",InputType.TYPE_CLASS_TEXT);
+            field(form,"cancel","Отменить заявку","1509,198",InputType.TYPE_CLASS_TEXT);
+            field(form,"price_input","Поле ввода цены","786,300",InputType.TYPE_CLASS_TEXT);
+            field(form,"close","Закрыть окно","1232,185",InputType.TYPE_CLASS_TEXT);
+            field(form,"cancel_check","Точка проверки маркера","1509,198",InputType.TYPE_CLASS_TEXT);
+        } else {
+            addText(form,"ТАЙМИНГИ  •  МИЛЛИСЕКУНДЫ",11,accent,true);
+            field(form,"order_cancel_wait_ms","Ожидание до отмены заявки","1500",InputType.TYPE_CLASS_NUMBER);
+            field(form,"repeat_after_cancel_wait_ms","Пауза перед повторной попыткой","500",InputType.TYPE_CLASS_NUMBER);
+            field(form,"cancel_retry_interval_ms","Интервал повторной отмены","300",InputType.TYPE_CLASS_NUMBER);
+            field(form,"open_order_delay_ms","После открытия окна","200",InputType.TYPE_CLASS_NUMBER);
+            field(form,"refresh_gap_ms","Пауза между закрытиями","300",InputType.TYPE_CLASS_NUMBER);
+            field(form,"after_refresh_wait_ms","После обновления окна","1200",InputType.TYPE_CLASS_NUMBER);
+            field(form,"balance_check_interval_ms","Интервал проверки баланса","250",InputType.TYPE_CLASS_NUMBER);
+            field(form,"keyboard_delay_ms","Ожидание поля ввода","1000",InputType.TYPE_CLASS_NUMBER);
+            field(form,"before_paste_delay_ms","Перед вставкой цены","300",InputType.TYPE_CLASS_NUMBER);
+            field(form,"after_paste_delay_ms","После вставки цены","300",InputType.TYPE_CLASS_NUMBER);
+            field(form,"after_confirm_delay_ms","После подтверждения","300",InputType.TYPE_CLASS_NUMBER);
+            field(form,"refresh_interval_ms","Обновление рынка","10000",InputType.TYPE_CLASS_NUMBER);
+            field(form,"loop_delay_ms","Интервал OCR-мониторинга","350",InputType.TYPE_CLASS_NUMBER);
+        }
+        addAction(form,"СОХРАНИТЬ ИЗМЕНЕНИЯ",accent,v->save());
+    }
+
+    private void addTab(LinearLayout tabs,String name,int tab) {
+        TextView t=label(name,11,settingsPage==tab?accent:muted,true);t.setGravity(Gravity.CENTER);
+        t.setBackground(rounded(settingsPage==tab?panel2:panel,dp(10)));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(40),1);p.setMargins(dp(2),0,dp(2),0);tabs.addView(t,p);
+        t.setOnClickListener(v->{save();settingsPage=tab;showPage(NAV_SETTINGS);});
+    }
+
+    private void buildLog() {
+        addText(content,"Журнал событий",21,text,true);
+        addText(content,"Сообщения OCR и торгового цикла",12,muted,false);
+        LinearLayout panel=card(content);
+        logView=new TextView(this);logView.setTextColor(0xffbcebd7);logView.setTextSize(12);logView.setTextIsSelectable(true);
+        logView.setText(getSharedPreferences("kemtiz_log",0).getString("entries","Пока нет событий.\n"));
+        ScrollView s=new ScrollView(this);s.setBackground(rounded(0xff08101d,dp(12)));s.setPadding(dp(10),dp(10),dp(10),dp(10));s.addView(logView);
+        panel.addView(s,new LinearLayout.LayoutParams(-1,dp(320)));
+        addAction(panel,"Очистить журнал",0xff293b55,v->{logView.setText("");getSharedPreferences("kemtiz_log",0).edit().putString("entries","").apply();});
+    }
+
+    private void testOcr() {
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a==null){logLine("Служба доступности выключена");return;}
+        a.capture(new KemtizAccessibilityService.OcrCallback(){
+            public void success(String t){logLine("OCR TEST: "+t);}
+            public void failure(String e){logLine(e);}
+        });
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode==REQUEST_SCREEN_CAPTURE){
-            if(resultCode==RESULT_OK && data!=null){
+        if(requestCode==REQUEST_SCREEN_CAPTURE) {
+            if(resultCode==RESULT_OK&&data!=null) {
                 MediaProjectionManager manager=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
                 MediaProjection projection=manager.getMediaProjection(resultCode,data);
                 KemtizAccessibilityService.startScreenCapture(projection,this);
-                logLine("Захват экрана разрешён. Теперь можно нажать «ТЕСТ СКРИНШОТА И OCR».");
-            }else{
-                logLine("Разрешение на захват экрана не выдано.");
-            }
+                logLine("Захват экрана разрешён.");
+            } else logLine("Разрешение на захват экрана не выдано.");
         }
     }
-    private void addButton(LinearLayout p,String text,android.view.View.OnClickListener l){Button b=new Button(this);b.setText(text);b.setOnClickListener(l);p.addView(b);}
-    private void section(LinearLayout p,String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(0xff1d4ed8);t.setTextSize(14);t.setPadding(0,12,0,3);p.addView(t);}
-    private void field(LinearLayout p,String key,String label,String value){TextView t=new TextView(this);t.setText(label);t.setTextColor(0xff374151);p.addView(t);EditText e=new EditText(this);e.setSingleLine(true);e.setInputType(InputType.TYPE_CLASS_TEXT);e.setText(value);p.addView(e);inputs.put(key,e);}
-    private void load(){android.content.SharedPreferences p=getSharedPreferences("kemtiz",0);for(Map.Entry<String,EditText> e:inputs.entrySet())e.getValue().setText(p.getString(e.getKey(),e.getValue().getText().toString()));}
-    private void save(){android.content.SharedPreferences.Editor p=getSharedPreferences("kemtiz",0).edit();for(Map.Entry<String,EditText> e:inputs.entrySet())p.putString(e.getKey(),e.getValue().getText().toString());p.apply();logLine("Настройки сохранены");}
-    public static void logLine(String s){if(log!=null)log.post(()->log.append("• "+s+"\n"));}
+
+    private void field(LinearLayout parent,String key,String caption,String value,int type) {
+        addText(parent,caption,12,muted,false);
+        EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(14);e.setTextColor(text);e.setHintTextColor(muted);
+        e.setInputType(type);e.setText(getSharedPreferences("kemtiz",0).getString(key,value));
+        e.setPadding(dp(12),0,dp(12),0);e.setBackground(rounded(0xff0d1727,dp(9)));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(44));p.topMargin=dp(5);p.bottomMargin=dp(12);parent.addView(e,p);inputs.put(key,e);
+    }
+
+    private void saveIfNeeded(){if(currentPage==NAV_SETTINGS)save();}
+    private void save(){
+        android.content.SharedPreferences.Editor editor=getSharedPreferences("kemtiz",0).edit();
+        for(Map.Entry<String,EditText> entry:inputs.entrySet())editor.putString(entry.getKey(),entry.getValue().getText().toString().trim());
+        editor.apply();logLine("Настройки сохранены");
+    }
+
+    public static void logLine(String message) {
+        if(logView!=null)logView.post(()->{
+            logView.append("• "+message+"\n");
+            if(logView.length()>12000)logView.setText(logView.getText().subSequence(logView.length()-9000,logView.length()));
+            logView.invalidate();
+        });
+    }
+
+    private LinearLayout card(LinearLayout parent) {
+        LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(14),dp(14),dp(14),dp(14));c.setBackground(rounded(panel,dp(16)));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);p.bottomMargin=dp(8);parent.addView(c,p);return c;
+    }
+    private void addAction(LinearLayout parent,String title,int color,View.OnClickListener action) {
+        TextView b=label(title,13,bg,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(12),dp(12),dp(12),dp(12));b.setBackground(rounded(color,dp(11)));
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(7);parent.addView(b,p);b.setOnClickListener(action);
+    }
+    private void addText(LinearLayout parent,String value,int size,int color,boolean bold) {
+        TextView t=label(value,size,color,bold);t.setPadding(0,dp(4),0,dp(4));parent.addView(t);
+    }
+    private TextView label(String value,int size,int color,boolean bold) {
+        TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);
+        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;
+    }
+    private GradientDrawable rounded(int color,int radius) {
+        GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;
+    }
+    private int dp(int value){return (int)(value*getResources().getDisplayMetrics().density+0.5f);}
 }
