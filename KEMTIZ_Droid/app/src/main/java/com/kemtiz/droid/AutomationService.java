@@ -257,7 +257,7 @@ public class AutomationService extends Service {
                 else frame.recycle();
                 long sec=Math.min(10,(System.currentTimeMillis()-calibrationStartedAt)/1000);
                 updateOverlayStatus("● ПОИСК КНОПОК ("+sec+"/10 СЕК)");
-                handler.postDelayed(this::calibrateStart,250);
+                handler.postDelayed(AutomationService.this::calibrateStart,250);
             }
             @Override public void failure(String error){if(running)handler.postDelayed(AutomationService.this::calibrateStart,300);}
         });
