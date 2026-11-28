@@ -228,9 +228,9 @@ public class AutomationService extends Service {
         s.cancelMarker = whiteAt(frame, "cancel_check", 1467, 198, cancelThreshold);
         s.errorPopup = whiteAt(frame, "error_point", 823, 480, errorThreshold);
         int[][] rs = {
-                scaledRect(rect("request", "1279,113,1366,143"), w, h),
-                scaledRect(rect("minimum", "738,279,837,309"), w, h),
-                scaledRect(rect("balance", "1457,25,1556,57"), w, h)
+                scaledRect(rect("request", "1229,110,1332,134"), w, h),
+                scaledRect(rect("minimum", "706,368,831,396"), w, h),
+                scaledRect(rect("balance", "1419,26,1519,53"), w, h)
         };
         String[] values = new String[3];
         Bitmap[] crops = new Bitmap[3];
@@ -493,7 +493,7 @@ public class AutomationService extends Service {
     private void closeAndReopen() {
         tap("close", 1203, 281);
         handler.postDelayed(() -> {
-            tap("close", 1232, 185);
+            tap("close", 1203, 281);
             handler.postDelayed(() -> {
                 tap("open_order", 1493, 129);
                 handler.postDelayed(() -> tap("price_input", 786, 300),
