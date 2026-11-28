@@ -430,7 +430,7 @@ public class AutomationService extends Service {
             float gap = KemtizEngine.safeGap(min, lockedPrice);
             boolean sameRequest = Math.abs(s.request - currentRequest) <= 0.001f && requestStableCount >= 2;
             boolean safe = lockedPrice < min && gap >= decimal("safe_zone_gold", 0.10f);
-            boolean funds = KemtizEngine.balanceCovers(s.balance, lockedPrice);
+            boolean funds = balanceStableCount >= 2 && KemtizEngine.balanceCovers(s.balance, lockedPrice);
             if (sameRequest && safe && funds && !isOwnPrice(s.request)) {
                 attempt++;
                 minimumPrice = min;
