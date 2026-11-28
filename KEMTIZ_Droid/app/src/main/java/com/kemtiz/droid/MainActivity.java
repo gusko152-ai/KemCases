@@ -3,6 +3,8 @@ package com.kemtiz.droid;
 import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -13,6 +15,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class MainActivity extends Activity {
+    private static final int REQUEST_SCREEN_CAPTURE = 7001;
     private static TextView log;
     private final Map<String,EditText> inputs=new LinkedHashMap<>();
     @Override public void onCreate(Bundle state){
@@ -24,6 +27,10 @@ public class MainActivity extends Activity {
         addButton(root,"ВКЛЮЧИТЬ СЛУЖБУ ДОСТУПНОСТИ",v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         addButton(root,"РАЗРЕШЕНИЕ ПОВЕРХ ОКОН",v->{if(Build.VERSION.SDK_INT>=23)startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));});
         addButton(root,"СОХРАНИТЬ НАСТРОЙКИ",v->save());
+        addButton(root,"РАЗРЕШИТЬ ЗАХВАТ ЭКРАНА (НУЖНО ДЛЯ NOUGAT)",v->{
+            MediaProjectionManager manager=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
+            startActivityForResult(manager.createScreenCaptureIntent(),REQUEST_SCREEN_CAPTURE);
+        });
         addButton(root,"ТЕСТ СКРИНШОТА И OCR",v->{KemtizAccessibilityService a=KemtizAccessibilityService.active;if(a==null){logLine("Служба доступности выключена");return;}a.capture(new KemtizAccessibilityService.OcrCallback(){public void success(String t){logLine("OCR TEST: "+t);}public void failure(String e){logLine(e);}});});
         addButton(root,"▶ ЗАПУСТИТЬ МОНИТОРИНГ",v->{save();startService(new Intent(this,AutomationService.class));});
         addButton(root,"■ ОСТАНОВИТЬ",v->{Intent i=new Intent(this,AutomationService.class);i.setAction("stop");startService(i);});
@@ -66,6 +73,19 @@ public class MainActivity extends Activity {
         load();scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         section(root,"ЖУРНАЛ");log=new TextView(this);log.setTextColor(0xffd1fae5);log.setTextSize(11);log.setPadding(8,8,8,8);log.setBackgroundColor(0xff101827);
         ScrollView logs=new ScrollView(this);logs.addView(log);root.addView(logs,new LinearLayout.LayoutParams(-1,105));setContentView(root);
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==REQUEST_SCREEN_CAPTURE){
+            if(resultCode==RESULT_OK && data!=null){
+                MediaProjectionManager manager=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
+                MediaProjection projection=manager.getMediaProjection(resultCode,data);
+                KemtizAccessibilityService.startScreenCapture(projection,this);
+                logLine("Захват экрана разрешён. Теперь можно нажать «ТЕСТ СКРИНШОТА И OCR».");
+            }else{
+                logLine("Разрешение на захват экрана не выдано.");
+            }
+        }
     }
     private void addButton(LinearLayout p,String text,android.view.View.OnClickListener l){Button b=new Button(this);b.setText(text);b.setOnClickListener(l);p.addView(b);}
     private void section(LinearLayout p,String s){TextView t=new TextView(this);t.setText(s);t.setTextColor(0xff1d4ed8);t.setTextSize(14);t.setPadding(0,12,0,3);p.addView(t);}
