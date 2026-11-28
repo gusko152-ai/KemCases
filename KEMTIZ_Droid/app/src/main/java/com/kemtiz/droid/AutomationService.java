@@ -65,6 +65,10 @@ public class AutomationService extends Service {
     private int ocrMissCount = 0;
     private int cancelThreshold = 230;
     private int errorThreshold = 230;
+    private float marketOrderX=1474f, marketOrderY=124f, cancelX=1467f, cancelY=198f;
+    private float confirmX=900f, confirmY=665f, inputX=860f, inputY=430f, closeX=1345f, closeY=320f;
+    private long calibrationStartedAt=0L;
+    private boolean calibrationDone=false;
 
     private static final class Sample {
         float request, minimum, balance;
@@ -90,14 +94,10 @@ public class AutomationService extends Service {
                 stopAutomation();
                 return START_NOT_STICKY;
             }
-            updateOverlayStatus("● ОТКРЫВАЮ РЫНОК");
-            log("[START] Открываю рынок; поле ввода цены не трогаю до реальной заявки");
-            tap("open_order", 1474, 124);
-            handler.postDelayed(() -> {
-                if (!running) return;
-                updateOverlayStatus("● СКАНИРУЮ РЫНОК");
-                scan();
-            }, Math.max(500, integer("open_order_delay_ms", 700)));
+            calibrationStartedAt=System.currentTimeMillis();
+            updateOverlayStatus("● ПОИСК КНОПОК (0/10 СЕК)");
+            log("[CALIBRATION] Автопоиск кнопок, лимит 10 секунд.");
+            calibrateStart();
         }
         return START_STICKY;
     }
@@ -201,6 +201,68 @@ public class AutomationService extends Service {
         } catch (Exception e) { return false; }
     }
 
+
+    private void tapAt(float x,float y) {
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a!=null) a.tapScaled(x,y,screenWidth,screenHeight,displayWidth,displayHeight);
+    }
+
+    private float[] findColorCenter(Bitmap b,float nx1,float ny1,float nx2,float ny2,int type) {
+        int l=Math.max(0,(int)(b.getWidth()*nx1)), t=Math.max(0,(int)(b.getHeight()*ny1));
+        int r=Math.min(b.getWidth(),(int)(b.getWidth()*nx2)), bot=Math.min(b.getHeight(),(int)(b.getHeight()*ny2));
+        int minX=r,minY=bot,maxX=l,maxY=t,count=0;
+        for(int y=t;y<bot;y+=2) for(int x=l;x<r;x+=2) {
+            int color=b.getPixel(x,y), red=Color.red(color), green=Color.green(color), blue=Color.blue(color);
+            boolean ok= type==0 ? red>185&&green>75&&green<195&&blue<115&&red-green>35
+                    : type==1 ? red>75&&red<195&&green>115&&blue>155&&blue>red*1.12&&blue>green*.98
+                    : red>215&&green>215&&blue>215;
+            if(ok){count++;minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}
+        }
+        if(count<(type==2?5:35)||maxX-minX<(type==2?2:45)||maxY-minY<(type==2?2:12)) return null;
+        return new float[]{(minX+maxX)/2f,(minY+maxY)/2f};
+    }
+
+    private int[] cropAround(float cx,float cy,float hw,float hh,int w,int h) {
+        int l=Math.max(0,Math.min(w-2,Math.round(cx-hw))), t=Math.max(0,Math.min(h-2,Math.round(cy-hh)));
+        int r=Math.max(l+1,Math.min(w,Math.round(cx+hw))), b=Math.max(t+1,Math.min(h,Math.round(cy+hh)));
+        return new int[]{l,t,r,b};
+    }
+
+    private void calibrateStart() {
+        if(!running||calibrationDone)return;
+        if(System.currentTimeMillis()-calibrationStartedAt>10000L){
+            log("[CALIBRATION] Кнопка «Заказать» не найдена за 10 секунд. Останавливаюсь без нажатий.");
+            updateOverlayStatus("● ОШИБКА ПОИСКА КНОПОК"); stopAutomation(); return;
+        }
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a==null){stopAutomation();return;}
+        a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
+            @Override public void success(Bitmap frame){
+                if(!running){frame.recycle();return;}
+                displayWidth=frame.getWidth(); displayHeight=frame.getHeight();
+                float[] order=findColorCenter(frame,.78f,.105f,.995f,.205f,0);
+                float[] close=findColorCenter(frame,.78f,.27f,.92f,.43f,2);
+                if(order!=null){
+                    marketOrderX=order[0]*screenWidth/frame.getWidth(); marketOrderY=order[1]*screenHeight/frame.getHeight();
+                    float[] cancel=findColorCenter(frame,.78f,.18f,.995f,.30f,1);
+                    if(cancel!=null){cancelX=cancel[0]*screenWidth/frame.getWidth();cancelY=cancel[1]*screenHeight/frame.getHeight();}
+                    calibrationDone=true; frame.recycle();
+                    log("[CALIBRATION] «Заказать»: "+Math.round(marketOrderX)+","+Math.round(marketOrderY));
+                    if(cancel!=null)log("[CALIBRATION] «Отмена»: "+Math.round(cancelX)+","+Math.round(cancelY));
+                    updateOverlayStatus("● ОТКРЫВАЮ ФОРМУ ЗАЯВКИ"); tapAt(marketOrderX,marketOrderY);
+                    handler.postDelayed(()->{if(running){updateOverlayStatus("● СКАНИРУЮ РЫНОК");scan();}},500);
+                    return;
+                }
+                if(close!=null){closeX=close[0]*screenWidth/frame.getWidth();closeY=close[1]*screenHeight/frame.getHeight();frame.recycle();tapAt(closeX,closeY);}
+                else frame.recycle();
+                long sec=Math.min(10,(System.currentTimeMillis()-calibrationStartedAt)/1000);
+                updateOverlayStatus("● ПОИСК КНОПОК ("+sec+"/10 СЕК)");
+                handler.postDelayed(this::calibrateStart,250);
+            }
+            @Override public void failure(String error){if(running)handler.postDelayed(AutomationService.this::calibrateStart,300);}
+        });
+    }
+
     private void scan() {
         if (!running || busy) return;
         KemtizAccessibilityService a = KemtizAccessibilityService.active;
@@ -232,12 +294,19 @@ public class AutomationService extends Service {
         displayWidth = w; displayHeight = h;
         Sample s = new Sample();
         s.width = w; s.height = h;
-        s.cancelMarker = whiteAt(frame, "cancel_check", 1467, 198, cancelThreshold);
-        s.errorPopup = whiteAt(frame, "error_point", 823, 480, errorThreshold);
+        float[] order=findColorCenter(frame,.78f,.105f,.995f,.205f,0);
+        if(order!=null){marketOrderX=order[0]*screenWidth/w;marketOrderY=order[1]*screenHeight/h;}
+        float[] cancel=findColorCenter(frame,.78f,.18f,.995f,.30f,1);
+        s.cancelMarker=cancel!=null;
+        if(cancel!=null){cancelX=cancel[0]*screenWidth/w;cancelY=cancel[1]*screenHeight/h;}
+        float[] submit=findColorCenter(frame,.38f,.62f,.76f,.84f,0);
+        if(submit!=null){confirmX=submit[0]*screenWidth/w;confirmY=submit[1]*screenHeight/h;}
+        float[] close=findColorCenter(frame,.78f,.27f,.92f,.43f,2);
+        if(close!=null){closeX=close[0]*screenWidth/w;closeY=close[1]*screenHeight/h;}
         int[][] rs = {
-                scaledRect(rect("request", "1229,110,1332,134"), w, h),
-                scaledRect(rect("minimum", "706,368,831,396"), w, h),
-                scaledRect(rect("balance", "1419,26,1519,53"), w, h)
+                cropAround(marketOrderX*w/screenWidth-190,marketOrderY*h/screenHeight-5,65,17,w,h),
+                cropAround(inputX*w/screenWidth,inputY*h/screenHeight,105,34,w,h),
+                cropAround(marketOrderX*w/screenWidth,marketOrderY*h/screenHeight-86,70,17,w,h)
         };
         String[] values = new String[3];
         Bitmap[] crops = new Bitmap[3];
@@ -425,9 +494,9 @@ public class AutomationService extends Service {
             KemtizAccessibilityService a = KemtizAccessibilityService.active;
             if (a == null) { stopAutomation(); return; }
             // pastePriceAt performs the single field tap itself; avoid double-tapping the input. 
-            a.pastePriceAt(KemtizEngine.format(lockedPrice), 767, 383, screenWidth, screenHeight, displayWidth, displayHeight);
+            a.pastePriceAt(KemtizEngine.format(lockedPrice), inputX, inputY, screenWidth, screenHeight, displayWidth, displayHeight);
             handler.postDelayed(() -> {
-                tap("confirm", 792, 606);
+                tapAt(confirmX,confirmY);
                 handler.postDelayed(() -> {
                     orderStarted = System.currentTimeMillis();
                     log("[ORDER] Отправлена цена " + KemtizEngine.format(lockedPrice));
@@ -463,7 +532,7 @@ public class AutomationService extends Service {
             return;
         }
         if (System.currentTimeMillis() - lastCancelTap >= integer("cancel_retry_interval_ms", 300)) {
-            tap("cancel", 1467, 198);
+            tapAt(cancelX,cancelY);
             lastCancelTap = System.currentTimeMillis();
             log("[CANCEL] Повторная попытка отмены");
         }
@@ -485,7 +554,7 @@ public class AutomationService extends Service {
                 minimumAtCatch = min;
                 log("[REPEAT] Та же цена подтверждена — вторая попытка разрешена");
                 handler.postDelayed(() -> {
-                    tap("open_order", 1474, 124);
+                    tapAt(marketOrderX,marketOrderY);
                     handler.postDelayed(() -> {
                         if (running && orderActive) placeAttempt(s.balance, s.width, s.height);
                     }, Math.max(500, integer("open_order_delay_ms", 700)));
@@ -512,16 +581,16 @@ public class AutomationService extends Service {
     }
 
     private void closeAndReopen() {
-        tap("close", 1203, 281);
+        tapAt(closeX,closeY);
         handler.postDelayed(() -> {
-            if (!running) return;
-            tap("close", 1203, 281);
+            if(!running)return;
+            tapAt(closeX,closeY);
             handler.postDelayed(() -> {
-                if (!running) return;
-                tap("open_order", 1474, 124);
+                if(!running)return;
+                tapAt(marketOrderX,marketOrderY);
                 updateOverlayStatus("● ОБНОВЛЯЮ РЫНОК");
-            }, Math.max(250, integer("refresh_gap_ms", 300)));
-        }, Math.max(250, integer("refresh_gap_ms", 300)));
+            },Math.max(250,integer("refresh_gap_ms",300)));
+        },Math.max(250,integer("refresh_gap_ms",300)));
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
