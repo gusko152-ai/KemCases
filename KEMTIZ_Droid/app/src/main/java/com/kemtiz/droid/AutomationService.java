@@ -343,6 +343,12 @@ public class AutomationService extends Service {
     private void handleSample(Sample s, int w, int h) {
         busy = false;
         if (!running) return;
+        // The game closes the price dialog after an order is submitted.
+        // Keep the last confirmed minimum price while monitoring the live request and balance.
+        if (s.minimum <= 0f && minimumPrice > 0f) {
+            s.minimum = minimumPrice;
+            s.minimumText = KemtizEngine.format(minimumPrice);
+        }
         if (s.request <= 0f || s.minimum <= 0f || s.balance <= 0f) {
             ocrMissCount++;
             updateOverlayStatus("● OCR НЕ ЧИТАЕТ ВСЕ ПОЛЯ");
