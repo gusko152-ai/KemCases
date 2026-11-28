@@ -58,6 +58,8 @@ public class AutomationService extends Service {
     private long lastCancelTap = 0L;
     private int screenWidth = 1640;
     private int screenHeight = 720;
+    private int displayWidth = 1640;
+    private int displayHeight = 720;
     private int cancelThreshold = 230;
     private int errorThreshold = 230;
 
@@ -66,6 +68,7 @@ public class AutomationService extends Service {
         int width, height;
         Bitmap frame;
         String requestText, minimumText, balanceText;
+        boolean cancelMarker, errorPopup;
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
@@ -140,7 +143,7 @@ public class AutomationService extends Service {
         KemtizAccessibilityService a = KemtizAccessibilityService.active;
         if (a == null) return;
         float[] p = point(str(key, defaultX + "," + defaultY), defaultX, defaultY);
-        a.tapScaled(p[0], p[1], screenWidth, screenHeight, screenWidth, screenHeight);
+        a.tapScaled(p[0], p[1], screenWidth, screenHeight, displayWidth, displayHeight);
     }
     private float[] point(String value, float dx, float dy) {
         try {
@@ -198,9 +201,11 @@ public class AutomationService extends Service {
     private void recognize(Bitmap frame) {
         if (!running) { frame.recycle(); busy = false; return; }
         int w = frame.getWidth(), h = frame.getHeight();
+        displayWidth = w; displayHeight = h;
         Sample s = new Sample();
         s.width = w; s.height = h;
-        s.frame = frame;
+        s.cancelMarker = whiteAt(frame, "cancel_check", 1509, 198, cancelThreshold);
+        s.errorPopup = whiteAt(frame, "error_point", 823, 480, errorThreshold);
         int[][] rs = {
                 scaledRect(rect("request", "1279,113,1366,143"), w, h),
                 scaledRect(rect("minimum", "738,279,837,309"), w, h),
@@ -251,8 +256,8 @@ public class AutomationService extends Service {
             if (balanceCandidate > 0f && Math.abs(balanceCandidate - s.balance) <= 0.01f) balanceStableCount++;
             else { balanceCandidate = s.balance; balanceStableCount = 1; }
         }
-        boolean marker = readPixelAt(w, h, "cancel_check", 1509, 198, cancelThreshold);
-        boolean popup = readPixelAt(w, h, "error_point", 823, 480, errorThreshold);
+        boolean marker = s.cancelMarker;
+        boolean popup = s.errorPopup;
         if (popup) {
             log("[POPUP] Белый маркер ошибки — закрываю");
             tap("error_point", 823, 480);
@@ -289,6 +294,7 @@ public class AutomationService extends Service {
 
         if (minimumStableCount >= 2) minimumPrice = s.minimum;
         if (isOwnPrice(s.request)) { schedule(integer("loop_delay_ms", 350)); return; }
+        if (ownPriceGuard) { ownPriceGuard = false; log("[OWN PRICE] Защита снята: обнаружена внешняя цена"); }
 
         if (blockSameLevel) {
             if (Math.abs(s.request - blockedLevel) <= 0.001f) {
@@ -430,8 +436,13 @@ public class AutomationService extends Service {
                 minimumPrice = min;
                 minimumAtCatch = min;
                 log("[REPEAT] Та же цена подтверждена — вторая попытка разрешена");
-                handler.postDelayed(() -> placeAttempt(s.balance, s.width, s.height),
-                        integer("repeat_after_cancel_wait_ms", 500));
+                handler.postDelayed(() -> {
+                    tap("open_order", 1493, 129);
+                    handler.postDelayed(() -> {
+                        tap("price_input", 786, 300);
+                        handler.postDelayed(() -> placeAttempt(s.balance, s.width, s.height), integer("keyboard_delay_ms", 1000));
+                    }, integer("open_order_delay_ms", 200));
+                }, integer("repeat_after_cancel_wait_ms", 500));
                 return;
             }
             log("[REPEAT] Вторая попытка запрещена: уровень/запас/баланс изменился");
@@ -449,12 +460,17 @@ public class AutomationService extends Service {
         schedule(integer("after_refresh_wait_ms", 1200));
     }
 
-    private boolean readPixelAt(int w, int h, String key, float dx, float dy, int threshold) {
-        // Screenshot pixel sampling is performed in a separate short capture to avoid retaining old frames.
-        // The marker is sampled from the most recent accessibility screenshot.
-        return lastPixelMarker;
+    private boolean whiteAt(Bitmap b, String key, float dx, float dy, int threshold) {
+        try {
+            float[] p = scaledPoint(key, dx, dy, b.getWidth(), b.getHeight());
+            int x = Math.max(0, Math.min(b.getWidth() - 1, Math.round(p[0])));
+            int y = Math.max(0, Math.min(b.getHeight() - 1, Math.round(p[1])));
+            int color = b.getPixel(x, y);
+            return Color.red(color) >= threshold && Color.green(color) >= threshold && Color.blue(color) >= threshold;
+        } catch (Exception e) {
+            return false;
+        }
     }
-    private volatile boolean lastPixelMarker = false;
     private void schedule(long delay) {
         if (running) handler.postDelayed(this::scan, Math.max(100, delay));
     }
