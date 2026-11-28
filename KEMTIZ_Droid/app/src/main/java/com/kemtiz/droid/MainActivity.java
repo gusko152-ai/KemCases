@@ -28,6 +28,11 @@ public class MainActivity extends Activity {
         addButton(root,"▶ ЗАПУСТИТЬ МОНИТОРИНГ",v->{save();startService(new Intent(this,AutomationService.class));});
         addButton(root,"■ ОСТАНОВИТЬ",v->{Intent i=new Intent(this,AutomationService.class);i.setAction("stop");startService(i);});
         ScrollView scroll=new ScrollView(this);LinearLayout body=new LinearLayout(this);body.setOrientation(1);
+        section(body,"РАЗМЕР ЭКРАНА И КООРДИНАТЫ");
+        field(body,"screen_width","Базовая ширина экрана","1640");
+        field(body,"screen_height","Базовая высота экрана","720");
+        field(body,"cancel_white_threshold","Порог белого маркера отмены (0–255)","230");
+        field(body,"error_white_threshold","Порог белого маркера ошибки (0–255)","230");
         section(body,"КООРДИНАТЫ — области: X1,Y1,X2,Y2; точки: X,Y");
         field(body,"request","S1–S2: область цены заявки","1279,113,1366,143");
         field(body,"minimum","S3–S4: область минимальной цены","738,279,837,309");
@@ -40,6 +45,12 @@ public class MainActivity extends Activity {
         field(body,"cancel_check","CANCEL_CHECK: точка маркера","1509,198");
         section(body,"ЗАДЕРЖКИ (мс)");
         field(body,"order_cancel_wait_ms","Ожидание до отмены заявки","1500");
+        field(body,"repeat_after_cancel_wait_ms","Пауза перед второй попыткой","500");
+        field(body,"cancel_retry_interval_ms","Интервал повторной отмены","300");
+        field(body,"open_order_delay_ms","После открытия окна","200");
+        field(body,"refresh_gap_ms","Пауза между закрытиями","300");
+        field(body,"after_refresh_wait_ms","После обновления окна","1200");
+        field(body,"balance_check_interval_ms","Интервал проверки баланса","250");
         field(body,"max_repeat_orders","Максимум попыток","2");
         field(body,"keyboard_delay_ms","Ожидание поля ввода","1000");
         field(body,"before_paste_delay_ms","Перед вставкой","300");
@@ -47,6 +58,7 @@ public class MainActivity extends Activity {
         field(body,"after_confirm_delay_ms","После подтверждения","300");
         field(body,"refresh_interval_ms","Обновление рынка","10000");
         field(body,"loop_delay_ms","Интервал OCR-мониторинга","350");
+        field(body,"max_spend_extra_gold","Допуск расхода сверх цены (G)","0.10");
         section(body,"ТОРГОВЫЕ ПАРАМЕТРЫ");
         field(body,"increment_gold","Шаг повышения (G)","0.02");
         field(body,"safe_zone_gold","Безопасная зона (G)","0.10");
