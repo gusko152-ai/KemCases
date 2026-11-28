@@ -464,17 +464,6 @@ public class AutomationService extends Service {
         schedule(integer("after_refresh_wait_ms", 1200));
     }
 
-    private boolean whiteAt(Bitmap b, String key, float dx, float dy, int threshold) {
-        try {
-            float[] p = scaledPoint(key, dx, dy, b.getWidth(), b.getHeight());
-            int x = Math.max(0, Math.min(b.getWidth() - 1, Math.round(p[0])));
-            int y = Math.max(0, Math.min(b.getHeight() - 1, Math.round(p[1])));
-            int color = b.getPixel(x, y);
-            return Color.red(color) >= threshold && Color.green(color) >= threshold && Color.blue(color) >= threshold;
-        } catch (Exception e) {
-            return false;
-        }
-    }
     private void schedule(long delay) {
         if (running) handler.postDelayed(this::scan, Math.max(100, delay));
     }
