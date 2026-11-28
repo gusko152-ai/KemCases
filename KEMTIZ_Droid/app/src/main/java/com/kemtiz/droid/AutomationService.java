@@ -346,6 +346,12 @@ public class AutomationService extends Service {
         if (s.request <= 0f || s.minimum <= 0f || s.balance <= 0f) {
             ocrMissCount++;
             updateOverlayStatus("● OCR НЕ ЧИТАЕТ ВСЕ ПОЛЯ");
+            if (!initialized && calibrationStartedAt > 0L
+                    && System.currentTimeMillis() - calibrationStartedAt > 10000L) {
+                log("[STARTUP] За 10 секунд не удалось распознать заявку, минимум и баланс. Останавливаюсь без торговых действий.");
+                stopAutomation();
+                return;
+            }
             if (ocrMissCount == 1 || ocrMissCount % 5 == 0) {
                 log("[OCR " + ocrMissCount + "] Не все поля распознаны. Заявка='" + s.requestText
                         + "' / минимум='" + s.minimumText + "' / баланс='" + s.balanceText + "'");
