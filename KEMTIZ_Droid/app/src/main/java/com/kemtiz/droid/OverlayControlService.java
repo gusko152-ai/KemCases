@@ -33,7 +33,12 @@ public class OverlayControlService extends Service {
         else if("stop".equals(action)) stopAutomation();
         else if("status".equals(action)) {
             String value=intent==null?null:intent.getStringExtra("status");
-            if(status!=null&&value!=null) status.setText(value);
+            if(value!=null) {
+                if(status!=null) status.setText(value);
+                boolean stopped=value.contains("ОСТАНОВЛЕН") || value.contains("ОШИБКА");
+                automationRunning=!stopped;
+                if(start!=null) start.setText(automationRunning?"■  ОСТАНОВИТЬ":"▶  ЗАПУСТИТЬ");
+            }
         }
         else if("close".equals(action)) { stopAutomation(); removeAll(); stopSelf(); }
         else showPanel();
