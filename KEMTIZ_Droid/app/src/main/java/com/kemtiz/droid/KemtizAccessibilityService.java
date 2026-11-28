@@ -7,9 +7,16 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Path;
-import android.hardware.HardwareBuffer;
-import android.os.Build;
 import android.os.Bundle;
+import android.media.Image;
+import android.media.ImageReader;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.projection.MediaProjection;
+import android.graphics.PixelFormat;
+import android.util.DisplayMetrics;
+import android.view.WindowManager;
+import java.nio.ByteBuffer;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.accessibility.AccessibilityEvent;
@@ -23,6 +30,31 @@ public class KemtizAccessibilityService extends AccessibilityService {
     public interface FrameCallback { void success(Bitmap bitmap); void failure(String error); }
     public static volatile KemtizAccessibilityService active;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private static MediaProjection projection;
+    private static VirtualDisplay virtualDisplay;
+    private static ImageReader imageReader;
+    private static int captureWidth, captureHeight;
+
+    public static synchronized void startScreenCapture(MediaProjection mediaProjection, Context context) {
+        stopScreenCapture();
+        if (mediaProjection == null) return;
+        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        DisplayMetrics metrics = new DisplayMetrics();
+        wm.getDefaultDisplay().getRealMetrics(metrics);
+        captureWidth = metrics.widthPixels;
+        captureHeight = metrics.heightPixels;
+        projection = mediaProjection;
+        imageReader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3);
+        virtualDisplay = projection.createVirtualDisplay("KEMTIZ-screen-capture",
+                captureWidth, captureHeight, metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader.getSurface(), null, null);
+    }
+
+    public static synchronized void stopScreenCapture() {
+        if (virtualDisplay != null) { virtualDisplay.release(); virtualDisplay = null; }
+        if (imageReader != null) { imageReader.close(); imageReader = null; }
+        if (projection != null) { projection.stop(); projection = null; }
+    }
 
     @Override public void onServiceConnected() { super.onServiceConnected(); active=this; }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
@@ -129,18 +161,41 @@ public class KemtizAccessibilityService extends AccessibilityService {
     }
 
     public void captureFrame(FrameCallback cb) {
-        if(Build.VERSION.SDK_INT<30){cb.failure("Для снимка нужен Android 11 или новее");return;}
-        takeScreenshot(android.view.Display.DEFAULT_DISPLAY,getMainExecutor(),new TakeScreenshotCallback(){
-            @Override public void onSuccess(ScreenshotResult result){
-                HardwareBuffer hb=result.getHardwareBuffer();
-                Bitmap hw=Bitmap.wrapHardwareBuffer(hb,result.getColorSpace());
-                if(hw==null){hb.close();cb.failure("Пустой снимок экрана");return;}
-                Bitmap bmp=hw.copy(Bitmap.Config.ARGB_8888,false);
-                hw.recycle(); hb.close();
-                cb.success(bmp);
+        ImageReader reader;
+        int width;
+        int height;
+        synchronized (KemtizAccessibilityService.class) {
+            reader = imageReader;
+            width = captureWidth;
+            height = captureHeight;
+        }
+        if (reader == null) {
+            cb.failure("Сначала разреши захват экрана в KEMTIZ Droid");
+            return;
+        }
+        Image image = null;
+        try {
+            image = reader.acquireLatestImage();
+            if (image == null) {
+                cb.failure("Кадр ещё не готов — повтори через секунду");
+                return;
             }
-            @Override public void onFailure(int code){cb.failure("Ошибка screenshot API: "+code);}
-        });
+            Image.Plane plane = image.getPlanes()[0];
+            ByteBuffer buffer = plane.getBuffer();
+            int pixelStride = plane.getPixelStride();
+            int rowStride = plane.getRowStride();
+            int paddedWidth = width + (rowStride - pixelStride * width) / pixelStride;
+            Bitmap padded = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888);
+            buffer.rewind();
+            padded.copyPixelsFromBuffer(buffer);
+            Bitmap frame = Bitmap.createBitmap(padded, 0, 0, width, height);
+            padded.recycle();
+            cb.success(frame);
+        } catch (Exception e) {
+            cb.failure("MediaProjection: " + e.getMessage());
+        } finally {
+            if (image != null) image.close();
+        }
     }
 
     public void capture(OcrCallback cb) {
