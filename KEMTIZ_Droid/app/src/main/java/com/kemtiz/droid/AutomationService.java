@@ -381,7 +381,7 @@ public class AutomationService extends Service {
         handler.postDelayed(() -> {
             KemtizAccessibilityService a = KemtizAccessibilityService.active;
             if (a == null) { stopAutomation(); return; }
-            a.pastePrice(KemtizEngine.format(lockedPrice));
+            a.pastePriceAt(KemtizEngine.format(lockedPrice), 786, 300, screenWidth, screenHeight, displayWidth, displayHeight);
             handler.postDelayed(() -> {
                 tap("confirm", 826, 494);
                 handler.postDelayed(() -> {
@@ -395,7 +395,7 @@ public class AutomationService extends Service {
 
     private void handleActiveOrder(Sample s, boolean marker) {
         float spend = KemtizEngine.round(balanceBefore - s.balance);
-        if (KemtizEngine.purchaseSpendValid(balanceBefore, s.balance, lockedPrice,
+        if (balanceStableCount >= 2 && KemtizEngine.purchaseSpendValid(balanceBefore, s.balance, lockedPrice,
                 decimal("max_spend_extra_gold", 0.10f))) {
             purchaseDetected = true;
             balanceAfter = s.balance;
