@@ -367,7 +367,7 @@ public class AutomationService extends Service {
                         log("[ORDER] Подтверждение отправлено для цены "+KemtizEngine.format(expected)+" G.");
                         schedule(integer("balance_check_interval_ms",250));
                     }
-                },integer("after_confirm_delay_ms",300));
+                },probe?Math.max(1500,integer("order_cancel_wait_ms",1500)):integer("after_confirm_delay_ms",300));
                 return;
             }
             log("[INPUT] Проверка не пройдена: ожидалось "+KemtizEngine.format(expected)+", OCR='"+raw+"'. Подтверждение не нажимаю.");
