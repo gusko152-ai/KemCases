@@ -36,7 +36,7 @@ public class OverlayControlService extends Service {
         else if("capture_denied".equals(action)){setStatus("● НУЖНО РАЗРЕШЕНИЕ ЗАХВАТА",false);}
         else if("status".equals(action)){
             String value=intent.getStringExtra("status");
-            if(value!=null)setStatus(value,!value.contains("ОСТАНОВЛЕН")&&!value.contains("ОШИБКА")&&!value.contains("НЕ УДАЛОСЬ"));
+            if(value!=null)setStatus(value,!value.contains("ОСТАНОВЛЕН")&&!value.contains("СБОЙ")&&!value.contains("ОШИБКА")&&!value.contains("НЕ УДАЛОСЬ"));
         }
         else if("close".equals(action)){stopAutomation();removePanel();stopSelf();}
         else showPanel();
@@ -62,17 +62,17 @@ public class OverlayControlService extends Service {
         if(panel!=null)return;
         if(Build.VERSION.SDK_INT>=23&&!Settings.canDrawOverlays(this)){stopSelf();return;}
         wm=(WindowManager)getSystemService(WINDOW_SERVICE);
-        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(13),dp(12),dp(13),dp(12));
-        box.setBackground(bg(0xf0121c2b,0xff55ddb0,dp(17)));
-        TextView title=txt("KEMTIZ  •  УПРАВЛЕНИЕ",14,0xff55ddb0,true);
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(7),dp(6),dp(7),dp(6));
+        box.setBackground(bg(0xf0121c2b,0xff55ddb0,dp(10)));
+        TextView title=txt("KEMTIZ  •  УПРАВЛЕНИЕ",11,0xff55ddb0,true);
         title.setPadding(dp(2),dp(3),dp(2),dp(5));box.addView(title);
-        status=txt("● ОЖИДАЮ ЗАПУСКА",11,Color.WHITE,true);
-        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(4);sp.bottomMargin=dp(5);box.addView(status,sp);
-        startButton=button("▶  СТАРТ",0xff168c68);add(box,startButton,dp(43),6);
+        status=txt("● ОЖИДАЮ ЗАПУСКА",9,Color.WHITE,true);
+        LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(1);sp.bottomMargin=dp(2);box.addView(status,sp);
+        startButton=button("▶  СТАРТ",0xff168c68);add(box,startButton,dp(28),2);
         startButton.setOnClickListener(v->{if(automationRunning)stopAutomation();else startAutomation();});
-        captureButton=button("↻  ПОВТОРИТЬ ЗАХВАТ ЭКРАНА",0xff315b9b);add(box,captureButton,dp(38),6);
+        captureButton=button("↻  ПОВТОРИТЬ ЗАХВАТ ЭКРАНА",0xff315b9b);add(box,captureButton,dp(25),2);
         captureButton.setOnClickListener(v->requestCapture());
-        TextView hide=button("×  СКРЫТЬ ОКНО",0xff344256);add(box,hide,dp(34),6);
+        TextView hide=button("×  СКРЫТЬ ОКНО",0xff344256);add(box,hide,dp(24),2);
         hide.setOnClickListener(v->{stopAutomation();removePanel();stopSelf();});
 
         title.setOnTouchListener((v,e)->{
@@ -81,9 +81,9 @@ public class OverlayControlService extends Service {
             if(e.getAction()==MotionEvent.ACTION_MOVE){p.x=startX+(int)(e.getRawX()-touchX);p.y=startY+(int)(e.getRawY()-touchY);wm.updateViewLayout(panel,p);return true;}
             return e.getAction()==MotionEvent.ACTION_UP;
         });
-        WindowManager.LayoutParams lp=new WindowManager.LayoutParams(Math.min(dp(280),getResources().getDisplayMetrics().widthPixels-dp(20)),-2,
+        WindowManager.LayoutParams lp=new WindowManager.LayoutParams(Math.min(dp(220),getResources().getDisplayMetrics().widthPixels-dp(12)),-2,
                 overlayType(),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
-        lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=dp(12);lp.y=dp(72);
+        lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=dp(6);lp.y=dp(48);
         panel=box;
         try{wm.addView(panel,lp);}catch(Exception e){panel=null;MainActivity.logLine("Ошибка плавающего окна: "+e.getMessage());stopSelf();}
     }
@@ -128,7 +128,7 @@ public class OverlayControlService extends Service {
     private void add(LinearLayout p,View v,int h,int top){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,h);lp.topMargin=dp(top);p.addView(v,lp);}
     private GradientDrawable bg(int color,int stroke,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);d.setStroke(dp(1),stroke);return d;}
     private TextView txt(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
-    private TextView button(String value,int color){TextView t=txt(value,11,Color.WHITE,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(6),dp(5),dp(6),dp(5));t.setBackground(bg(color,color,dp(10)));return t;}
+    private TextView button(String value,int color){TextView t=txt(value,9,Color.WHITE,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(3),dp(2),dp(3),dp(2));t.setBackground(bg(color,color,dp(7)));return t;}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
     @Override public void onDestroy(){stopAutomation();removePanel();if(Build.VERSION.SDK_INT>=24)stopForeground(true);super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
