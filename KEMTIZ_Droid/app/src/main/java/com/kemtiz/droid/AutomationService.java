@@ -56,17 +56,17 @@ public class AutomationService extends Service {
     private long lastRefresh = 0L;
     private long orderStarted = 0L;
     private long lastCancelTap = 0L;
-    private int screenWidth = 1600;
-    private int screenHeight = 900;
-    private int displayWidth = 1600;
-    private int displayHeight = 900;
+    private int screenWidth = 1;
+    private int screenHeight = 1;
+    private int displayWidth = 1;
+    private int displayHeight = 1;
     private int captureFailures = 0;
     private int scanAttempts = 0;
     private int ocrMissCount = 0;
     private int cancelThreshold = 230;
     private int errorThreshold = 230;
-    private float marketOrderX=1474f, marketOrderY=124f, cancelX=1467f, cancelY=198f;
-    private float confirmX=900f, confirmY=665f, inputX=860f, inputY=430f, closeX=1345f, closeY=320f;
+    private float marketOrderX, marketOrderY, cancelX, cancelY;
+    private float confirmX, confirmY, inputX, inputY, closeX, closeY;
     private long calibrationStartedAt=0L;
     private boolean calibrationDone=false;
     private boolean probeVerified=false;
@@ -148,12 +148,11 @@ public class AutomationService extends Service {
         catch (Exception e) { return fallback; }
     }
     private void loadConfig() {
-        screenWidth = Math.max(1, integer("screen_width", 1600));
-        screenHeight = Math.max(1, integer("screen_height", 900));
-        cancelThreshold = integer("cancel_white_threshold", 230);
-        errorThreshold = integer("error_white_threshold", 230);
-        float[] input=point(str("price_input","760,425"),760,425);
-        inputX=input[0]; inputY=input[1];
+        // Screen geometry is learned from the first captured frame; no user-entered coordinates.
+        screenWidth=1;screenHeight=1;displayWidth=1;displayHeight=1;
+        marketOrderX=marketOrderY=cancelX=cancelY=confirmX=confirmY=inputX=inputY=closeX=closeY=0f;
+        cancelThreshold=integer("cancel_white_threshold",230);
+        errorThreshold=integer("error_white_threshold",230);
     }
     private void log(String s) {
         Log.i("KEMTIZ", s);
@@ -172,16 +171,11 @@ public class AutomationService extends Service {
         } catch (Exception e) { return new float[]{dx, dy}; }
     }
     private int[] rect(String key, String fallback) {
-        try {
-            String[] p = str(key, fallback).split(",");
-            if (p.length != 4) throw new Exception();
-            return new int[]{Integer.parseInt(p[0].trim()), Integer.parseInt(p[1].trim()),
-                    Integer.parseInt(p[2].trim()), Integer.parseInt(p[3].trim())};
-        } catch (Exception e) {
-            String[] p = fallback.split(",");
-            return new int[]{Integer.parseInt(p[0]), Integer.parseInt(p[1]),
-                    Integer.parseInt(p[2]), Integer.parseInt(p[3])};
-        }
+        String[] p=fallback.split(",");
+        float sx=(float)Math.max(1,screenWidth)/1600f;
+        float sy=(float)Math.max(1,screenHeight)/900f;
+        return new int[]{Math.round(Integer.parseInt(p[0].trim())*sx),Math.round(Integer.parseInt(p[1].trim())*sy),
+                Math.round(Integer.parseInt(p[2].trim())*sx),Math.round(Integer.parseInt(p[3].trim())*sy)};
     }
     private int[] scaledRect(int[] r, int w, int h) {
         float sx = (float)w / screenWidth, sy = (float)h / screenHeight;
@@ -243,12 +237,21 @@ public class AutomationService extends Service {
         a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
             @Override public void success(Bitmap frame){
                 if(!running){frame.recycle();return;}
+                if(screenWidth<=1||screenHeight<=1) {
+                    screenWidth=frame.getWidth();screenHeight=frame.getHeight();
+                    inputX=screenWidth*.54f;inputY=screenHeight*.48f;
+                    marketOrderX=screenWidth*.92f;marketOrderY=screenHeight*.18f;
+                    cancelX=screenWidth*.92f;cancelY=screenHeight*.25f;
+                    confirmX=screenWidth*.57f;confirmY=screenHeight*.75f;
+                    closeX=screenWidth*.82f;closeY=screenHeight*.36f;
+                    log("[SCREEN] Автоматически определён экран "+screenWidth+"×"+screenHeight+" px.");
+                }
                 displayWidth=frame.getWidth(); displayHeight=frame.getHeight();
-                float[] order=findColorCenter(frame,.78f,.14f,.995f,.22f,0);
-                float[] close=findColorCenter(frame,.68f,.27f,.80f,.43f,2);
+                float[] order=findColorCenter(frame,.76f,.10f,.995f,.29f,0);
+                float[] close=findColorCenter(frame,.70f,.23f,.92f,.50f,2);
                 if(order!=null){
                     marketOrderX=order[0]*screenWidth/frame.getWidth(); marketOrderY=order[1]*screenHeight/frame.getHeight();
-                    float[] cancel=findColorCenter(frame,.78f,.18f,.995f,.30f,1);
+                    float[] cancel=findColorCenter(frame,.74f,.16f,.995f,.36f,1);
                     if(cancel!=null){cancelX=cancel[0]*screenWidth/frame.getWidth();cancelY=cancel[1]*screenHeight/frame.getHeight();}
                     calibrationDone=true; frame.recycle();
                     log("[CALIBRATION] «Заказать»: "+Math.round(marketOrderX)+","+Math.round(marketOrderY));
@@ -365,6 +368,7 @@ public class AutomationService extends Service {
                                     stopForStartup("Не распознана минимальная цена.");
                                     return;
                                 }
+                                if(price<=0.03f){stopForStartup("Минимальная цена не выше 0.03 G. Проверочная заявка не отправлена.");return;}
                                 minimumPrice=price;
                                 minimumCandidate=price;
                                 minimumStableCount=2;
@@ -535,9 +539,9 @@ public class AutomationService extends Service {
         float[] cancel=findColorCenter(frame,.78f,.18f,.995f,.30f,1);
         s.cancelMarker=cancel!=null;
         if(cancel!=null){cancelX=cancel[0]*screenWidth/w;cancelY=cancel[1]*screenHeight/h;}
-        float[] submit=findColorCenter(frame,.38f,.62f,.76f,.84f,0);
+        float[] submit=findColorCenter(frame,.28f,.58f,.82f,.90f,0);
         if(submit!=null){confirmX=submit[0]*screenWidth/w;confirmY=submit[1]*screenHeight/h;}
-        float[] close=findColorCenter(frame,.68f,.27f,.80f,.43f,2);
+        float[] close=findColorCenter(frame,.70f,.23f,.92f,.50f,2);
         if(close!=null){closeX=close[0]*screenWidth/w;closeY=close[1]*screenHeight/h;}
         int[][] rs = {
                 cropAround(marketOrderX*w/screenWidth-190,marketOrderY*h/screenHeight-5,65,17,w,h),
