@@ -4,52 +4,54 @@ import android.app.Activity;
 import android.content.Intent;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
-import android.os.Build;
 import android.os.Bundle;
-import android.util.Log;
+import android.view.Window;
+import android.view.WindowManager;
 
-/** Requests screen-capture consent only when the user presses START in the floating panel. */
+/** Owns the one-shot Android screen-capture consent flow. */
 public class CapturePermissionActivity extends Activity {
-    private static final int REQUEST_CAPTURE = 7102;
+    private static final int REQUEST_CAPTURE=7102;
+    private boolean requestStarted=false;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        try {
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        if(state!=null){requestStarted=state.getBoolean("request_started",false);if(requestStarted)return;}
+        requestStarted=true;
+        try{
             MediaProjectionManager manager=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
-            if(manager==null) throw new IllegalStateException("MediaProjectionManager недоступен");
+            if(manager==null)throw new IllegalStateException("MediaProjectionManager недоступен");
             startActivityForResult(manager.createScreenCaptureIntent(),REQUEST_CAPTURE);
-        } catch(Throwable error) {
-            MainActivity.logLine("Не удалось открыть запрос захвата экрана: "+error.getClass().getSimpleName()
-                    +": "+error.getMessage());
-            notifyOverlay(false);
-            finish();
+        }catch(Throwable error){
+            MainActivity.logLine("Не удалось открыть запрос захвата экрана: "+error.getClass().getSimpleName()+": "+error.getMessage());
+            notifyOverlay(false);finish();
         }
     }
 
-    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+    @Override protected void onSaveInstanceState(Bundle out){out.putBoolean("request_started",requestStarted);super.onSaveInstanceState(out);}
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);
-        if(requestCode!=REQUEST_CAPTURE) { finish(); return; }
+        if(requestCode!=REQUEST_CAPTURE){notifyOverlay(false);finish();return;}
         boolean ready=false;
-        if(resultCode==RESULT_OK && data!=null) {
-            try {
+        if(resultCode==RESULT_OK&&data!=null){
+            try{
                 MediaProjectionManager manager=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
+                if(manager==null)throw new IllegalStateException("MediaProjectionManager недоступен");
                 MediaProjection projection=manager.getMediaProjection(resultCode,data);
-                ready=KemtizAccessibilityService.startScreenCapture(projection,this);
-            } catch(Throwable error) {
-                MainActivity.logLine("Ошибка запуска MediaProjection: "+error.getClass().getSimpleName()
-                        +": "+error.getMessage());
+                ready=KemtizAccessibilityService.startScreenCapture(projection,getApplicationContext());
+            }catch(Throwable error){
+                MainActivity.logLine("Ошибка запуска захвата: "+error.getClass().getSimpleName()+": "+error.getMessage());
             }
-        } else {
-            MainActivity.logLine("Разрешение захвата экрана не выдано.");
-        }
+        }else MainActivity.logLine("Разрешение захвата экрана не выдано.");
         notifyOverlay(ready);
         finish();
     }
 
-    private void notifyOverlay(boolean ready) {
-        Intent intent=new Intent(this,OverlayControlService.class);
-        intent.setAction(ready?"capture_ready":"capture_denied");
-        try { startService(intent); }
-        catch(Exception e) { MainActivity.logLine("Не удалось передать результат разрешения плавающему окну: "+e.getMessage()); }
+    private void notifyOverlay(boolean ready){
+        Intent i=new Intent(this,OverlayControlService.class);
+        i.setAction(ready?"capture_ready":"capture_denied");
+        try{startService(i);}catch(Exception e){MainActivity.logLine("Не удалось передать состояние захвата: "+e.getMessage());}
     }
 }
