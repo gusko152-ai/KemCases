@@ -654,20 +654,16 @@ public class AutomationService extends Service {
         lastOwnPrice = lockedPrice;
         ownPriceGuard = true;
         log("[ORDER] Попытка " + attempt + " из " + integer("max_repeat_orders", 2));
+        // Open the order dialog first. On both phone and emulator the price field must be focused
+        // before clipboard paste; the value is OCR-verified before the orange submit button is tapped.
+        tapAt(marketOrderX,marketOrderY);
         handler.postDelayed(() -> {
-            KemtizAccessibilityService a = KemtizAccessibilityService.active;
-            if (a == null) { stopAutomation(); return; }
-            // pastePriceAt performs the single field tap itself; avoid double-tapping the input. 
-            a.pastePriceAt(KemtizEngine.format(lockedPrice), inputX, inputY, screenWidth, screenHeight, displayWidth, displayHeight);
-            handler.postDelayed(() -> {
-                tapAt(confirmX,confirmY);
-                handler.postDelayed(() -> {
-                    orderStarted = System.currentTimeMillis();
-                    log("[ORDER] Отправлена цена " + KemtizEngine.format(lockedPrice));
-                    schedule(integer("balance_check_interval_ms", 250));
-                }, integer("after_confirm_delay_ms", 300));
-            }, integer("after_paste_delay_ms", 300));
-        }, integer("before_paste_delay_ms", 300));
+            KemtizAccessibilityService a=KemtizAccessibilityService.active;
+            if(a==null){stopAutomation();return;}
+            a.pastePriceAt(KemtizEngine.format(lockedPrice),inputX,inputY,screenWidth,screenHeight,
+                    displayWidth,displayHeight,str("input_mode","phone"),
+                    () -> verifyInputAndConfirm(lockedPrice,0,false));
+        },Math.max(500,integer("open_order_delay_ms",700)));
     }
 
     private void handleActiveOrder(Sample s, boolean marker) {
@@ -718,10 +714,7 @@ public class AutomationService extends Service {
                 minimumAtCatch = min;
                 log("[REPEAT] Та же цена подтверждена — вторая попытка разрешена");
                 handler.postDelayed(() -> {
-                    tapAt(marketOrderX,marketOrderY);
-                    handler.postDelayed(() -> {
-                        if (running && orderActive) placeAttempt(s.balance, s.width, s.height);
-                    }, Math.max(500, integer("open_order_delay_ms", 700)));
+                    if (running && orderActive) placeAttempt(s.balance, s.width, s.height);
                 }, integer("repeat_after_cancel_wait_ms", 500));
                 return;
             }
