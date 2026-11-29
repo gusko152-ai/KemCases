@@ -127,9 +127,9 @@ public class OverlayControlService extends Service {
     private void removePanel(){if(panel!=null&&wm!=null){try{wm.removeView(panel);}catch(Exception ignored){}panel=null;}}
     private void add(LinearLayout p,View v,int h,int top){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,h);lp.topMargin=dp(top);p.addView(v,lp);}
     private GradientDrawable bg(int color,int stroke,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);d.setStroke(dp(1),stroke);return d;}
-    private TextView txt(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+    private TextView txt(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(Math.max(7f,size*0.80f));t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private TextView button(String value,int color){TextView t=txt(value,9,Color.WHITE,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(3),dp(2),dp(3),dp(2));t.setBackground(bg(color,color,dp(7)));return t;}
-    private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
+    private int dp(int n){return (int)(n*0.67f*getResources().getDisplayMetrics().density+0.5f);}
     @Override public void onDestroy(){stopAutomation();removePanel();if(Build.VERSION.SDK_INT>=24)stopForeground(true);super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
 }
