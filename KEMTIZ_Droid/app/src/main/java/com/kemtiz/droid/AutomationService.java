@@ -407,10 +407,7 @@ public class AutomationService extends Service {
             }
             @Override public void failure(String error) {
                 log("[VISION] Не удалось прочитать кадр для поиска поля: "+error);
-                if(running) {
-                    tapAt(inputX,inputY);
-                    handler.postDelayed(() -> focusAndReadMinimumFallback(),Math.max(700,integer("keyboard_delay_ms",1000)));
-                }
+                if(running)stopForStartup("Не удалось безопасно определить поле цены. Не нажимаю по резервным координатам: "+error);
             }
         });
     }
@@ -458,11 +455,15 @@ public class AutomationService extends Service {
                 log("[INPUT] Поле проверено: "+KemtizEngine.format(price)+" G. Кнопка подтверждения найдена.");
                 tapAt(confirmX,confirmY);
                 handler.postDelayed(() -> {
-                    if(probe) verifyProbeSubmitted(0);
-                    else {
-                        orderStarted=System.currentTimeMillis();
+                    if(probe) {
+                        probeSubmitAt=System.currentTimeMillis();
+                        verifyProbeSubmitted(0);
+                    } else {
+                        orderSubmitAt=System.currentTimeMillis();
+                        orderStarted=0L;
+                        awaitingOrderAppearance=true;
                         lastCancelTap=0L;
-                        log("[ORDER] Подтверждение отправлено для цены "+KemtizEngine.format(expected)+" G.");
+                        log("[ORDER] Подтверждение отправлено для цены "+KemtizEngine.format(expected)+" G. Жду фактического появления заявки.");
                         schedule(integer("balance_check_interval_ms",250));
                     }
                 },probe?Math.max(1500,integer("order_cancel_wait_ms",1500)):integer("after_confirm_delay_ms",300));
@@ -891,6 +892,7 @@ public class AutomationService extends Service {
 
     private void closeAndReopen() {
         log("[REFRESH] Закрываю окно крестиком: два нажатия с паузой.");
+        log("[REFRESH] Закрываю окно крестиком двумя нажатиями.");
         tapAt(closeX,closeY);
         handler.postDelayed(() -> {
             if(!running)return;
