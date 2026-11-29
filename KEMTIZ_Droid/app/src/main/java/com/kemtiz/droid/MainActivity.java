@@ -157,8 +157,8 @@ public class MainActivity extends Activity {
             addText(form,"Телефон открывает экранную клавиатуру и вставляет цену. BlueStacks использует прямую команду вставки из буфера (аналог Ctrl+V).",11,muted,false);
             RadioGroup inputMode=new RadioGroup(this);
             inputMode.setOrientation(RadioGroup.VERTICAL);
-            RadioButton phoneMode=new RadioButton(this);phoneMode.setText("Телефон — клавиатура + вставка");phoneMode.setTextColor(text);
-            RadioButton pcMode=new RadioButton(this);pcMode.setText("BlueStacks — вставка Ctrl+V");pcMode.setTextColor(text);
+            RadioButton phoneMode=new RadioButton(this);phoneMode.setId(1001);phoneMode.setText("Телефон — клавиатура + вставка");phoneMode.setTextColor(text);
+            RadioButton pcMode=new RadioButton(this);pcMode.setId(1002);pcMode.setText("BlueStacks — вставка Ctrl+V");pcMode.setTextColor(text);
             inputMode.addView(phoneMode);inputMode.addView(pcMode);
             String selectedMode=getSharedPreferences("kemtiz",0).getString("input_mode","phone");
             phoneMode.setChecked(!"pc".equals(selectedMode));pcMode.setChecked("pc".equals(selectedMode));
