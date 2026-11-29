@@ -282,28 +282,43 @@ public class AutomationService extends Service {
         a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
             @Override public void success(Bitmap frame) {
                 try {
-                    int[] r;
-                    if("minimum".equals(key)) {
-                        float cx=inputX*frame.getWidth()/screenWidth;
-                        float cy=inputY*frame.getHeight()/screenHeight;
-                        r=cropAround(cx,cy,115,38,frame.getWidth(),frame.getHeight());
-                    } else {
-                        r=scaledRect(rect(key,fallback),frame.getWidth(),frame.getHeight());
-                    }
-                    Bitmap crop=Bitmap.createBitmap(frame,r[0],r[1],Math.max(1,r[2]-r[0]),Math.max(1,r[3]-r[1]));
                     TextRecognizer recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
-                    recognizer.process(InputImage.fromBitmap(crop,0))
-                            .addOnSuccessListener(text -> {
-                                String raw=text.getText();
-                                float price=0f;
-                                try { price=KemtizEngine.parsePrice(raw); } catch(Exception ignored) {}
+                    if("minimum".equals(key)) {
+                        // The price field is located from OCR on every frame, so keyboard/dialog shifts are tolerated.
+                        recognizer.process(InputImage.fromBitmap(frame,0))
+                            .addOnSuccessListener(result -> {
+                                android.graphics.Rect best=null;float bestPrice=0f;double bestScore=Double.MAX_VALUE;String bestRaw="";
+                                for(Text.TextBlock block:result.getTextBlocks())for(Text.Line line:block.getLines()) {
+                                    android.graphics.Rect bounds=line.getBoundingBox();if(bounds==null)continue;
+                                    float cx=bounds.centerX(),cy=bounds.centerY();
+                                    if(cx<frame.getWidth()*.28f||cx>frame.getWidth()*.68f||cy<frame.getHeight()*.25f||cy>frame.getHeight()*.72f)continue;
+                                    float value=0f;try{value=KemtizEngine.parsePrice(line.getText());}catch(Exception ignored){}
+                                    if(value<=0f)continue;
+                                    double score=Math.abs(cx-frame.getWidth()*.49f)/frame.getWidth()
+                                            +Math.abs(cy-frame.getHeight()*.49f)/frame.getHeight();
+                                    if(score<bestScore){bestScore=score;best=bounds;bestPrice=value;bestRaw=line.getText();}
+                                }
+                                if(best!=null) {
+                                    inputX=best.centerX()*screenWidth/frame.getWidth();
+                                    inputY=best.centerY()*screenHeight/frame.getHeight();
+                                    callback.done(bestPrice,bestRaw,frame);
+                                } else callback.done(0f,"Поле цены не найдено по OCR",frame);
+                            })
+                            .addOnFailureListener(error->callback.done(0f,error.getMessage(),frame))
+                            .addOnCompleteListener(task->recognizer.close());
+                    } else {
+                        int[] r=scaledRect(rect(key,fallback),frame.getWidth(),frame.getHeight());
+                        Bitmap crop=Bitmap.createBitmap(frame,r[0],r[1],Math.max(1,r[2]-r[0]),Math.max(1,r[3]-r[1]));
+                        recognizer.process(InputImage.fromBitmap(crop,0))
+                            .addOnSuccessListener(result->{
+                                String raw=result.getText();float price=0f;
+                                try{price=KemtizEngine.parsePrice(raw);}catch(Exception ignored){}
                                 callback.done(price,raw,frame);
                             })
-                            .addOnFailureListener(error -> callback.done(0f,error.getMessage(),frame))
-                            .addOnCompleteListener(task -> { crop.recycle(); recognizer.close(); });
-                } catch(Exception error) {
-                    callback.done(0f,error.getMessage(),frame);
-                }
+                            .addOnFailureListener(error->callback.done(0f,error.getMessage(),frame))
+                            .addOnCompleteListener(task->{crop.recycle();recognizer.close();});
+                    }
+                } catch(Exception error){callback.done(0f,error.getMessage(),frame);}
             }
             @Override public void failure(String error){callback.done(0f,error,null);}
         });
