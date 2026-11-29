@@ -304,32 +304,100 @@ public class AutomationService extends Service {
         if(System.currentTimeMillis()-calibrationStartedAt>STARTUP_TIMEOUT_MS){stopForStartup("Истёк лимит 30 секунд до чтения минимальной цены.");return;}
         KemtizAccessibilityService a=KemtizAccessibilityService.active;
         if(a==null){stopForStartup("Служба доступности отключена.");return;}
-        updateOverlayStatus("● ОТКРЫВАЮ КЛАВИАТУРУ");
-        log("[PROBE] Нажимаю поле минимальной цены "+Math.round(inputX)+","+Math.round(inputY)+" — вызываю экранную клавиатуру.");
-        a.tapScaled(inputX,inputY,screenWidth,screenHeight,displayWidth,displayHeight);
-        handler.postDelayed(() -> readPriceRegion("minimum","650,390,875,460",(price,raw,frame)->{
+        updateOverlayStatus("● ИЩУ ПОЛЕ МИНИМАЛЬНОЙ ЦЕНЫ");
+        locateAndFocusPriceField();
+    }
+
+
+    private void locateAndFocusPriceField() {
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a==null){stopForStartup("Служба доступности отключена.");return;}
+        a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
+            @Override public void success(Bitmap frame) {
+                TextRecognizer recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                recognizer.process(InputImage.fromBitmap(frame,0))
+                        .addOnSuccessListener(result -> {
+                            android.graphics.Rect best=null;
+                            float bestPrice=0f;
+                            double bestScore=Double.MAX_VALUE;
+                            for(Text.TextBlock block:result.getTextBlocks()) {
+                                for(Text.Line line:block.getLines()) {
+                                    android.graphics.Rect bounds=line.getBoundingBox();
+                                    if(bounds==null)continue;
+                                    float cx=bounds.centerX(), cy=bounds.centerY();
+                                    if(cx<frame.getWidth()*.30f || cx>frame.getWidth()*.66f
+                                            || cy<frame.getHeight()*.32f || cy>frame.getHeight()*.64f)continue;
+                                    float value=0f;
+                                    try { value=KemtizEngine.parsePrice(line.getText()); } catch(Exception ignored) {}
+                                    if(value<=0.03f)continue;
+                                    double score=Math.abs(cx-frame.getWidth()*.475f)/frame.getWidth()
+                                            +Math.abs(cy-frame.getHeight()*.47f)/frame.getHeight();
+                                    if(score<bestScore){bestScore=score;best=bounds;bestPrice=value;}
+                                }
+                            }
+                            if(best!=null) {
+                                inputX=best.centerX()*screenWidth/frame.getWidth();
+                                inputY=best.centerY()*screenHeight/frame.getHeight();
+                                prefs().edit().putString("price_input",Math.round(inputX)+","+Math.round(inputY)).apply();
+                                log("[VISION] Поле минимальной цены найдено по тексту OCR: "+Math.round(inputX)+","+Math.round(inputY)
+                                        +", значение "+KemtizEngine.format(bestPrice)+" G.");
+                            } else {
+                                log("[VISION] Текст поля не найден в центральной области. Использую заданную точку "+Math.round(inputX)+","+Math.round(inputY)+".");
+                            }
+                        })
+                        .addOnCompleteListener(task -> {
+                            recognizer.close();
+                            frame.recycle();
+                            if(!running)return;
+                            tapAt(inputX,inputY);
+                            handler.postDelayed(() -> readPriceRegion("minimum","650,390,875,460",(price,raw,priceFrame)->{
+                                if(priceFrame!=null)priceFrame.recycle();
+                                if(!running)return;
+                                if(price<=0f || price<=0.03f) {
+                                    log("[PROBE] Не удалось прочитать исходную минимальную цену из поля: '"+raw+"'. Не меняю и не подтверждаю заявку.");
+                                    stopForStartup("Не распознана минимальная цена.");
+                                    return;
+                                }
+                                minimumPrice=price;
+                                minimumCandidate=price;
+                                minimumStableCount=2;
+                                log("[PROBE] Исходная минимальная цена сохранена: "+KemtizEngine.format(minimumPrice)+" G.");
+                                readPriceRegion("balance","1404,21,1544,55",(balance,balanceRaw,balanceFrame)->{
+                                    if(balanceFrame!=null)balanceFrame.recycle();
+                                    if(!running)return;
+                                    if(balance<0.03f) {
+                                        stopForStartup("Не удалось подтвердить баланс не меньше 0.03 G: OCR='"+balanceRaw+"'. Проверочная заявка не отправлена.");
+                                        return;
+                                    }
+                                    log("[PROBE] Баланс для проверочной заявки подтверждён: "+KemtizEngine.format(balance)+" G.");
+                                    enterProbePrice();
+                                });
+                            }),Math.max(700,integer("keyboard_delay_ms",1000)));
+                        });
+            }
+            @Override public void failure(String error) {
+                log("[VISION] Не удалось прочитать кадр для поиска поля: "+error);
+                if(running) {
+                    tapAt(inputX,inputY);
+                    handler.postDelayed(() -> focusAndReadMinimumFallback(),Math.max(700,integer("keyboard_delay_ms",1000)));
+                }
+            }
+        });
+    }
+
+    private void focusAndReadMinimumFallback() {
+        readPriceRegion("minimum","650,390,875,460",(price,raw,frame)->{
             if(frame!=null)frame.recycle();
             if(!running)return;
-            if(price<=0f || price<=0.03f) {
-                log("[PROBE] Не удалось прочитать исходную минимальную цену из поля: '"+raw+"'. Не меняю и не подтверждаю заявку.");
-                stopForStartup("Не распознана минимальная цена.");
-                return;
-            }
-            minimumPrice=price;
-            minimumCandidate=price;
-            minimumStableCount=2;
-            log("[PROBE] Исходная минимальная цена сохранена: "+KemtizEngine.format(minimumPrice)+" G.");
+            if(price<=0.03f){stopForStartup("Не распознана минимальная цена после резервного нажатия.");return;}
+            minimumPrice=price;minimumCandidate=price;minimumStableCount=2;
             readPriceRegion("balance","1404,21,1544,55",(balance,balanceRaw,balanceFrame)->{
                 if(balanceFrame!=null)balanceFrame.recycle();
                 if(!running)return;
-                if(balance<0.03f) {
-                    stopForStartup("Не удалось подтвердить баланс не меньше 0.03 G: OCR='"+balanceRaw+"'. Проверочная заявка не отправлена.");
-                    return;
-                }
-                log("[PROBE] Баланс для проверочной заявки подтверждён: "+KemtizEngine.format(balance)+" G.");
+                if(balance<0.03f){stopForStartup("Баланс для заявки 0.03 G не подтверждён: '"+balanceRaw+"'.");return;}
                 enterProbePrice();
             });
-        }),Math.max(700,integer("keyboard_delay_ms",1000)));
+        });
     }
 
     private void enterProbePrice() {
