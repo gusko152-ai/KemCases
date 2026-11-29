@@ -49,11 +49,7 @@ public class CapturePermissionActivity extends Activity {
     private void notifyOverlay(boolean ready) {
         Intent intent=new Intent(this,OverlayControlService.class);
         intent.setAction(ready?"capture_ready":"capture_denied");
-        try {
-            if(Build.VERSION.SDK_INT>=26) startForegroundService(intent);
-            else startService(intent);
-        } catch(Exception e) {
-            try { startService(intent); } catch(Exception ignored) {}
-        }
+        try { startService(intent); }
+        catch(Exception e) { MainActivity.logLine("Не удалось передать результат разрешения плавающему окну: "+e.getMessage()); }
     }
 }
