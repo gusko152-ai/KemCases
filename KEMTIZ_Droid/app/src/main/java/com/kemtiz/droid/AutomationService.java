@@ -230,7 +230,7 @@ public class AutomationService extends Service {
         if(!running||calibrationDone)return;
         if(System.currentTimeMillis()-calibrationStartedAt>STARTUP_TIMEOUT_MS){
             log("[CALIBRATION] Не удалось завершить подготовку за 30 секунд. Останавливаюсь без торговых действий.");
-            updateOverlayStatus("● ОШИБКА ПОИСКА КНОПОК"); stopAutomation(); return;
+            stopAutomation(); updateOverlayStatus("● ОШИБКА ПОИСКА КНОПОК"); return;
         }
         KemtizAccessibilityService a=KemtizAccessibilityService.active;
         if(a==null){stopAutomation();return;}
@@ -498,9 +498,10 @@ public class AutomationService extends Service {
             if(price>0f && Math.abs(price-0.03f)<=0.001f && cancelFound) {
                 probeVerified=true;
                 log("[PROBE] УСПЕХ: на экране подтверждена заявка 0.03 G и найдена кнопка «Отмена».");
-                updateOverlayStatus("● ЗАЯВКА 0.03 ПОДТВЕРЖДЕНА");
-                lastRefresh=System.currentTimeMillis();
-                handler.postDelayed(this::scan,500);
+                updateOverlayStatus("● ОТМЕНЯЮ ПРОВЕРОЧНУЮ ЗАЯВКУ");
+                log("[PROBE] Проверочная заявка будет отменена, чтобы не оставлять покупку 0.03 G активной.");
+                tapAt(cancelX,cancelY);
+                handler.postDelayed(() -> verifyProbeCancelled(0),500);
                 return;
             }
             if(attempt<3 && System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS) {
@@ -512,10 +513,38 @@ public class AutomationService extends Service {
         });
     }
 
+    private void verifyProbeCancelled(int attempt) {
+        if(!running)return;
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a==null){stopForStartup("Служба доступности отключилась при отмене проверочной заявки.");return;}
+        a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
+            @Override public void success(Bitmap frame) {
+                float[] cancel=findColorCenter(frame,.74f,.16f,.995f,.36f,1);
+                frame.recycle();
+                if(!running)return;
+                if(cancel==null) {
+                    log("[PROBE] Проверочная заявка 0.03 G отменена; кнопка «Отмена» больше не отображается.");
+                    lastRefresh=System.currentTimeMillis();
+                    handler.postDelayed(AutomationService.this::scan,500);
+                } else if(attempt<3) {
+                    cancelX=cancel[0]*screenWidth/displayWidth;
+                    cancelY=cancel[1]*screenHeight/displayHeight;
+                    log("[PROBE] Кнопка «Отмена» ещё видна, повторяю отмену "+(attempt+1)+"/3.");
+                    tapAt(cancelX,cancelY);
+                    handler.postDelayed(() -> verifyProbeCancelled(attempt+1),500);
+                } else stopForStartup("Не удалось убрать проверочную заявку 0.03 G. Останавливаюсь, чтобы не оставить её висеть.");
+            }
+            @Override public void failure(String error){
+                if(attempt<3)handler.postDelayed(() -> verifyProbeCancelled(attempt+1),400);
+                else stopForStartup("Не удалось проверить отмену тестовой заявки: "+error);
+            }
+        });
+    }
+
     private void stopForStartup(String reason) {
         log("[STARTUP] "+reason);
-        updateOverlayStatus("● ОШИБКА ПОДГОТОВКИ");
         stopAutomation();
+        updateOverlayStatus("● ОШИБКА ПОДГОТОВКИ");
     }
 
     private void scan() {
