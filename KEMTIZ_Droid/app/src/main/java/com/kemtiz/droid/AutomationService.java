@@ -261,7 +261,7 @@ public class AutomationService extends Service {
                     if(cancel!=null)log("[CALIBRATION] «Отмена» уже видна: "+Math.round(cancelX)+","+Math.round(cancelY));
                     updateOverlayStatus("● ОТКРЫВАЮ ФОРМУ ЗАЯВКИ");
                     tapAt(marketOrderX,marketOrderY);
-                    handler.postDelayed(AutomationService.this::focusAndReadMinimum,Math.min(500,Math.max(250,integer("open_order_delay_ms",350))));
+                    handler.postDelayed(AutomationService.this::focusAndReadMinimum,Math.min(500,Math.max(250,integer("open_order_delay_ms",250))));
                     return;
                 }
                 if(close!=null){closeX=close[0]*screenWidth/frame.getWidth();closeY=close[1]*screenHeight/frame.getHeight();frame.recycle();tapAt(closeX,closeY);}
@@ -404,7 +404,7 @@ public class AutomationService extends Service {
                                 }
                                 log("[PROBE] Баланс для проверочной заявки подтверждён: "+KemtizEngine.format(balance)+" G.");
                                 enterProbePrice();
-                            }),Math.min(650,Math.max(300,integer("keyboard_delay_ms",500))));
+                            }),Math.min(650,Math.max(300,integer("keyboard_delay_ms",450))));
                         });
             }
             @Override public void failure(String error) {
@@ -466,9 +466,9 @@ public class AutomationService extends Service {
                         awaitingOrderAppearance=true;
                         lastCancelTap=0L;
                         log("[ORDER] Подтверждение отправлено для цены "+KemtizEngine.format(expected)+" G. Жду фактического появления заявки.");
-                        schedule(integer("balance_check_interval_ms",250));
+                        schedule(integer("balance_check_interval_ms",180));
                     }
-                },probe?Math.max(1500,integer("order_cancel_wait_ms",1500)):integer("after_confirm_delay_ms",300));
+                },probe?Math.max(1500,integer("order_cancel_wait_ms",1500)):integer("after_confirm_delay_ms",200));
                 return;
             }
             log("[INPUT] Проверка не пройдена: ожидалось "+KemtizEngine.format(expected)+", OCR='"+raw+"'. Подтверждение не нажимаю.");
@@ -549,9 +549,10 @@ public class AutomationService extends Service {
     }
 
     private void stopForStartup(String reason) {
-        log("[STARTUP] "+reason);
-        updateOverlayStatus("● ОСТАНОВЛЕН — СМОТРИ ЖУРНАЛ");
+        log("[STARTUP] ОСТАНОВКА: "+reason);
         stopAutomation();
+        // Keep a useful status after stopAutomation() has sent its generic stopped state.
+        updateOverlayStatus("● СБОЙ: СМОТРИ ЖУРНАЛ");
     }
 
     private void scan() {
