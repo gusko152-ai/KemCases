@@ -76,7 +76,7 @@ public class MainActivity extends Activity {
     }
     private void showFloatingAndRequestCapture() {
         try {
-            Intent overlay=new Intent(this,OverlayControlService.class);overlay.setAction("show");startService(overlay);
+            Intent overlay=new Intent(this,OverlayControlService.class);overlay.setAction("show");if(Build.VERSION.SDK_INT>=26)startForegroundService(overlay);else startService(overlay);
             logLine("Плавающее окно открыто. Запрашиваю захват экрана.");
             if(!KemtizAccessibilityService.isScreenCaptureReady())new Handler(Looper.getMainLooper()).postDelayed(()->{
                 if(!isFinishing())try{startActivity(new Intent(this,CapturePermissionActivity.class));}
