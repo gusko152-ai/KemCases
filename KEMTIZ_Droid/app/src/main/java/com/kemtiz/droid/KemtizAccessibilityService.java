@@ -180,7 +180,7 @@ public class KemtizAccessibilityService extends AccessibilityService {
                 if(node!=null) {
                     try {
                         node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-                        if(pc)selectAll(node);
+                        selectAll(node);
                         pasted=node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
                     } catch(Exception e) {
                         MainActivity.logLine("Вставка в активное поле: "+e.getMessage());
