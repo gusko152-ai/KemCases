@@ -5,8 +5,6 @@ import android.content.Intent;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
-import android.view.Window;
-import android.view.WindowManager;
 
 /** Owns the one-shot Android screen-capture consent flow. */
 public class CapturePermissionActivity extends Activity {
@@ -15,8 +13,6 @@ public class CapturePermissionActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        requestWindowFeature(Window.FEATURE_NO_TITLE);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         if(state!=null){requestStarted=state.getBoolean("request_started",false);if(requestStarted)return;}
         requestStarted=true;
         try{
