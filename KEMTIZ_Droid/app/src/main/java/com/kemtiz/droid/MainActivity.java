@@ -127,11 +127,11 @@ public class MainActivity extends Activity {
             field(c,"order_cancel_wait_ms","Ожидание до отмены заявки","1500",InputType.TYPE_CLASS_NUMBER);
             field(c,"repeat_after_cancel_wait_ms","Пауза перед повторной попыткой","500",InputType.TYPE_CLASS_NUMBER);
             field(c,"cancel_retry_interval_ms","Интервал повторной отмены","300",InputType.TYPE_CLASS_NUMBER);
-            field(c,"open_order_delay_ms","После открытия окна рынка","700",InputType.TYPE_CLASS_NUMBER);
+            field(c,"open_order_delay_ms","После открытия окна рынка","350",InputType.TYPE_CLASS_NUMBER);
             field(c,"refresh_gap_ms","Пауза между закрытиями окна","300",InputType.TYPE_CLASS_NUMBER);
             field(c,"after_refresh_wait_ms","После обновления окна","1200",InputType.TYPE_CLASS_NUMBER);
             field(c,"balance_check_interval_ms","Интервал проверки баланса","250",InputType.TYPE_CLASS_NUMBER);
-            field(c,"keyboard_delay_ms","Ожидание клавиатуры","1100",InputType.TYPE_CLASS_NUMBER);
+            field(c,"keyboard_delay_ms","Ожидание клавиатуры","500",InputType.TYPE_CLASS_NUMBER);
             field(c,"after_confirm_delay_ms","После подтверждения","300",InputType.TYPE_CLASS_NUMBER);
             field(c,"refresh_interval_ms","Обновление рынка","10000",InputType.TYPE_CLASS_NUMBER);
             field(c,"loop_delay_ms","Интервал OCR-мониторинга","350",InputType.TYPE_CLASS_NUMBER);
@@ -158,11 +158,11 @@ public class MainActivity extends Activity {
         if(!KemtizAccessibilityService.isScreenCaptureReady()){logLine("Сначала открой плавающее окно и подтверди захват экрана.");return;}
         service.capture(new KemtizAccessibilityService.OcrCallback(){public void success(String value){logLine("OCR TEST: "+value);}public void failure(String error){logLine("OCR TEST ERROR: "+error);}});
     }
-    private void heading(String title,String subtitle){add(content,title,21,fg,true);add(content,subtitle,12,muted,false);}
-    private LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(14),dp(14),dp(14),dp(14));c.setBackground(rounded(panel,dp(16)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);p.bottomMargin=dp(8);content.addView(c,p);return c;}
-    private void add(LinearLayout parent,String value,int size,int color,boolean bold){TextView t=text(value,size,color,bold);t.setPadding(0,dp(4),0,dp(4));parent.addView(t);}
-    private void action(LinearLayout parent,String label,int color,View.OnClickListener listener){TextView b=text(label,12,bg,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(10),dp(13),dp(10),dp(13));b.setBackground(rounded(color,dp(11)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(8);parent.addView(b,p);b.setOnClickListener(listener);}
-    private void field(LinearLayout parent,String key,String label,String fallback,int type){add(parent,label,12,muted,false);EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(14);e.setTextColor(fg);e.setInputType(type);e.setText(getSharedPreferences("kemtiz",0).getString(key,fallback));e.setPadding(dp(12),0,dp(12),0);e.setBackground(rounded(0xff0c1727,dp(9)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(44));p.topMargin=dp(4);p.bottomMargin=dp(10);parent.addView(e,p);fields.put(key,e);}
+    private void heading(String title,String subtitle){add(content,title,16,fg,true);add(content,subtitle,10,muted,false);}
+    private LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(7),dp(7),dp(7),dp(7));c.setBackground(rounded(panel,dp(16)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);p.bottomMargin=dp(4);content.addView(c,p);return c;}
+    private void add(LinearLayout parent,String value,int size,int color,boolean bold){TextView t=text(value,size,color,bold);t.setPadding(0,dp(2),0,dp(2));parent.addView(t);}
+    private void action(LinearLayout parent,String label,int color,View.OnClickListener listener){TextView b=text(label,12,bg,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(6),dp(6),dp(6),dp(6));b.setBackground(rounded(color,dp(11)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);parent.addView(b,p);b.setOnClickListener(listener);}
+    private void field(LinearLayout parent,String key,String label,String fallback,int type){add(parent,label,12,muted,false);EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(14);e.setTextColor(fg);e.setInputType(type);e.setText(getSharedPreferences("kemtiz",0).getString(key,fallback));e.setPadding(dp(12),0,dp(12),0);e.setBackground(rounded(0xff0c1727,dp(9)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(34));p.topMargin=dp(2);p.bottomMargin=dp(5);parent.addView(e,p);fields.put(key,e);}
     private void saveIfNeeded(){if(page==SETTINGS)save();}
     private void save(){android.content.SharedPreferences.Editor e=getSharedPreferences("kemtiz",0).edit();for(Map.Entry<String,EditText> item:fields.entrySet())e.putString(item.getKey(),item.getValue().getText().toString().trim());e.apply();logLine("Настройки сохранены.");}
     public static void logLine(String message){
