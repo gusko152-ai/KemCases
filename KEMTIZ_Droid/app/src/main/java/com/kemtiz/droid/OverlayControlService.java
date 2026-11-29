@@ -94,10 +94,7 @@ public class OverlayControlService extends Service {
                 PixelFormat.TRANSLUCENT);
         lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=dp(16);lp.y=dp(80);
         panel=box;
-        try{
-            wm.addView(panel,lp);
-            if(!KemtizAccessibilityService.isScreenCaptureReady()) requestCapturePermission(false);
-        }catch(Exception e){panel=null;stopSelf();}
+        try{wm.addView(panel,lp);}catch(Exception e){panel=null;stopSelf();}
     }
 
     private void showPipette() {
