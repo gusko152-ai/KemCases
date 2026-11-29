@@ -279,7 +279,14 @@ public class AutomationService extends Service {
         a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
             @Override public void success(Bitmap frame) {
                 try {
-                    int[] r=scaledRect(rect(key,fallback),frame.getWidth(),frame.getHeight());
+                    int[] r;
+                    if("minimum".equals(key)) {
+                        float cx=inputX*frame.getWidth()/screenWidth;
+                        float cy=inputY*frame.getHeight()/screenHeight;
+                        r=cropAround(cx,cy,115,38,frame.getWidth(),frame.getHeight());
+                    } else {
+                        r=scaledRect(rect(key,fallback),frame.getWidth(),frame.getHeight());
+                    }
                     Bitmap crop=Bitmap.createBitmap(frame,r[0],r[1],Math.max(1,r[2]-r[0]),Math.max(1,r[3]-r[1]));
                     TextRecognizer recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
                     recognizer.process(InputImage.fromBitmap(crop,0))
