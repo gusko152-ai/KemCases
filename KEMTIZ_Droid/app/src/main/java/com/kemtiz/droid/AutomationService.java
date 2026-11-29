@@ -261,14 +261,14 @@ public class AutomationService extends Service {
                     if(cancel!=null)log("[CALIBRATION] «Отмена» уже видна: "+Math.round(cancelX)+","+Math.round(cancelY));
                     updateOverlayStatus("● ОТКРЫВАЮ ФОРМУ ЗАЯВКИ");
                     tapAt(marketOrderX,marketOrderY);
-                    handler.postDelayed(AutomationService.this::focusAndReadMinimum,Math.min(700,Math.max(350,integer("open_order_delay_ms",500))));
+                    handler.postDelayed(AutomationService.this::focusAndReadMinimum,Math.min(500,Math.max(250,integer("open_order_delay_ms",350))));
                     return;
                 }
                 if(close!=null){closeX=close[0]*screenWidth/frame.getWidth();closeY=close[1]*screenHeight/frame.getHeight();frame.recycle();tapAt(closeX,closeY);}
                 else frame.recycle();
                 long sec=Math.min(30,(System.currentTimeMillis()-calibrationStartedAt)/1000);
                 updateOverlayStatus("● ПОИСК КНОПОК ("+sec+"/30 СЕК)");
-                handler.postDelayed(AutomationService.this::calibrateStart,150);
+                handler.postDelayed(AutomationService.this::calibrateStart,100);
             }
             @Override public void failure(String error){if(running)handler.postDelayed(AutomationService.this::calibrateStart,300);}
         });
@@ -295,8 +295,10 @@ public class AutomationService extends Service {
                                     android.graphics.Rect bounds=line.getBoundingBox();if(bounds==null)continue;
                                     float cx=bounds.centerX(),cy=bounds.centerY();
                                     // Only the upper input row is the price field. Quantity is directly below.
-                                    if(cx<frame.getWidth()*.39f||cx>frame.getWidth()*.62f
-                                            ||cy<frame.getHeight()*.39f||cy>frame.getHeight()*.52f)continue;
+                                    float targetX=inputX*frame.getWidth()/Math.max(1,screenWidth);
+                                    float targetY=inputY*frame.getHeight()/Math.max(1,screenHeight);
+                                    if(Math.abs(cx-targetX)>frame.getWidth()*.14f
+                                            ||Math.abs(cy-targetY)>frame.getHeight()*.09f)continue;
                                     float value=0f;try{value=KemtizEngine.parsePrice(line.getText());}catch(Exception ignored){}
                                     if(value<=0f)continue;
                                     double score=Math.abs(cx-frame.getWidth()*.49f)/frame.getWidth()
@@ -402,7 +404,7 @@ public class AutomationService extends Service {
                                 }
                                 log("[PROBE] Баланс для проверочной заявки подтверждён: "+KemtizEngine.format(balance)+" G.");
                                 enterProbePrice();
-                            }),Math.min(900,Math.max(400,integer("keyboard_delay_ms",650))));
+                            }),Math.min(650,Math.max(300,integer("keyboard_delay_ms",500))));
                         });
             }
             @Override public void failure(String error) {
@@ -443,7 +445,7 @@ public class AutomationService extends Service {
         readPriceRegion("minimum","650,390,875,460",(price,raw,frame)->{
             float[] submit=null;
             if(frame!=null) {
-                submit=findColorCenter(frame,.38f,.62f,.76f,.84f,0);
+                submit=findColorCenter(frame,.22f,.56f,.86f,.91f,0);
                 if(submit!=null) {
                     confirmX=submit[0]*screenWidth/frame.getWidth();
                     confirmY=submit[1]*screenHeight/frame.getHeight();
@@ -510,8 +512,8 @@ public class AutomationService extends Service {
                 return;
             }
             if(System.currentTimeMillis()-probeSubmitAt<12000L && System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS) {
-                if(attempt==0 || attempt%5==0)log("[PROBE] Ожидаю фактическое появление заявки 0.03 G: цена='"+raw+"', кнопка отмены="+(cancelFound?"найдена":"не найдена")+". Проверка "+(attempt+1)+".");
-                handler.postDelayed(() -> verifyProbeSubmitted(attempt+1),400);
+                if(attempt==0 || attempt%4==0)log("[PROBE] Ожидаю заявку 0.03 G: OCR='"+raw+"', отмена="+(cancelFound?"да":"нет")+". Попытка "+(attempt+1)+".");
+                handler.postDelayed(() -> verifyProbeSubmitted(attempt+1),300);
             } else {
                 stopForStartup("Не удалось доказать, что заявка 0.03 G выставлена и кнопка «Отмена» появилась. Дальше не торгую.");
             }
@@ -548,8 +550,8 @@ public class AutomationService extends Service {
 
     private void stopForStartup(String reason) {
         log("[STARTUP] "+reason);
+        updateOverlayStatus("● ОСТАНОВЛЕН — СМОТРИ ЖУРНАЛ");
         stopAutomation();
-        updateOverlayStatus("● ОШИБКА ПОДГОТОВКИ");
     }
 
     private void scan() {
