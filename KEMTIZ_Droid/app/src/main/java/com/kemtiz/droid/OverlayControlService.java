@@ -24,6 +24,7 @@ public class OverlayControlService extends Service {
     private TextView status, start, coords;
     private boolean automationRunning=false;
     private boolean capturePermissionPending=false;
+    private boolean automationPending=false;
     private int startX,startY;
     private float touchX,touchY;
     private int selectedX=-1, selectedY=-1;
@@ -31,8 +32,9 @@ public class OverlayControlService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int id) {
         String action=intent==null?"show":intent.getAction();
         if("start".equals(action)) startAutomation();
-        else if("capture_ready".equals(action)) { capturePermissionPending=false; startAutomationNow(); }
+        else if("capture_ready".equals(action)) { capturePermissionPending=false; if(automationPending){automationPending=false;startAutomationNow();}else if(status!=null)status.setText("● ЗАХВАТ ЭКРАНА ГОТОВ"); }
         else if("capture_denied".equals(action)) { capturePermissionPending=false; automationRunning=false;
+            automationPending=false;
             if(status!=null)status.setText("● НУЖНО РАЗРЕШЕНИЕ ЗАХВАТА");
             if(start!=null)start.setText("▶  ЗАПУСТИТЬ");
         }
@@ -92,7 +94,10 @@ public class OverlayControlService extends Service {
                 PixelFormat.TRANSLUCENT);
         lp.gravity=Gravity.TOP|Gravity.LEFT;lp.x=dp(16);lp.y=dp(80);
         panel=box;
-        try{wm.addView(panel,lp);}catch(Exception e){panel=null;stopSelf();}
+        try{
+            wm.addView(panel,lp);
+            if(!KemtizAccessibilityService.isScreenCaptureReady()) requestCapturePermission(false);
+        }catch(Exception e){panel=null;stopSelf();}
     }
 
     private void showPipette() {
@@ -175,26 +180,33 @@ public class OverlayControlService extends Service {
     private void removeCaptureLayer(){if(captureLayer!=null){try{wm.removeView(captureLayer);}catch(Exception ignored){}captureLayer=null;}}
     private void removePipette(){removeCaptureLayer();if(pipettePanel!=null){try{wm.removeView(pipettePanel);}catch(Exception ignored){}pipettePanel=null;}coords=null;}
 
+    private void requestCapturePermission(boolean startAfterPermission) {
+        if(startAfterPermission) automationPending=true;
+        if(capturePermissionPending||KemtizAccessibilityService.isScreenCaptureReady()) return;
+        capturePermissionPending=true;
+        if(status!=null)status.setText("● ПОДТВЕРДИ ЗАХВАТ ЭКРАНА");
+        MainActivity.logLine("Ожидаю системное подтверждение захвата экрана.");
+        try {
+            Intent permission=new Intent(this,CapturePermissionActivity.class);
+            permission.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(permission);
+        } catch(Exception e) {
+            capturePermissionPending=false;
+            automationPending=false;
+            if(status!=null)status.setText("● НЕ УДАЛОСЬ ОТКРЫТЬ РАЗРЕШЕНИЕ");
+            MainActivity.logLine("Не удалось открыть разрешение захвата: "+e.getMessage());
+        }
+    }
+
     private void startAutomation() {
-        if(automationRunning||capturePermissionPending)return;
+        if(automationRunning)return;
         if(KemtizAccessibilityService.active==null) {
             if(status!=null)status.setText("● ВКЛЮЧИ ДОСТУПНОСТЬ");
             MainActivity.logLine("Запуск отменён: включи службу специальных возможностей в настройках Android.");
             return;
         }
         if(!KemtizAccessibilityService.isScreenCaptureReady()) {
-            capturePermissionPending=true;
-            if(status!=null)status.setText("● ПОДТВЕРДИ ЗАХВАТ ЭКРАНА");
-            MainActivity.logLine("Ожидаю системное подтверждение захвата экрана.");
-            try {
-                Intent permission=new Intent(this,CapturePermissionActivity.class);
-                permission.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(permission);
-            } catch(Exception e) {
-                capturePermissionPending=false;
-                if(status!=null)status.setText("● НЕ УДАЛОСЬ ОТКРЫТЬ РАЗРЕШЕНИЕ");
-                MainActivity.logLine("Не удалось открыть разрешение захвата: "+e.getMessage());
-            }
+            requestCapturePermission(true);
             return;
         }
         startAutomationNow();
