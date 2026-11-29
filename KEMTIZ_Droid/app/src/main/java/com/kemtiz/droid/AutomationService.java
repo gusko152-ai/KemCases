@@ -362,7 +362,7 @@ public class AutomationService extends Service {
                 return;
             }
             log("[INPUT] Проверка не пройдена: ожидалось "+KemtizEngine.format(expected)+", OCR='"+raw+"'. Подтверждение не нажимаю.");
-            if(attempt<1 && System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS) {
+            if(attempt<1 && (!probe || System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS)) {
                 KemtizAccessibilityService service=KemtizAccessibilityService.active;
                 if(service!=null) {
                     service.pastePriceAt(KemtizEngine.format(expected),inputX,inputY,screenWidth,screenHeight,
