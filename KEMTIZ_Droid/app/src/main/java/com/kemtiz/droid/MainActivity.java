@@ -46,12 +46,12 @@ public class MainActivity extends Activity {
         replaceIfOld(e,p,"screen_width","1640","1600");
         replaceIfOld(e,p,"screen_height","720","900");
         replaceIfOld(e,p,"request","1229,110,1332,134","1217,102,1347,136");
-        replaceIfOld(e,p,"minimum","706,368,831,396","755,396,965,464");
+        replaceIfOld(e,p,"minimum","706,368,831,396","650,390,875,460");
         replaceIfOld(e,p,"balance","1419,26,1519,53","1404,21,1544,55");
         replaceIfOld(e,p,"open_order","1493,129","1474,124");
         replaceIfOld(e,p,"confirm","792,606","900,665");
         replaceIfOld(e,p,"cancel","1509,198","1467,198");
-        replaceIfOld(e,p,"price_input","767,383","860,430");
+        replaceIfOld(e,p,"price_input","767,383","760,425");
         replaceIfOld(e,p,"close","1203,281","1345,320");
         replaceIfOld(e,p,"cancel_check","1509,198","1467,198");
         e.apply();
@@ -121,18 +121,14 @@ public class MainActivity extends Activity {
 
     private void buildConnection() {
         addText(content,"Подключение",21,text,true);
-        addText(content,"Однократная настройка разрешений BlueStacks",12,muted,false);
+        addText(content,"Настройка разрешений для телефона и BlueStacks",12,muted,false);
         LinearLayout a=card(content);
         addText(a,"01  СЛУЖБА ДОСТУПНОСТИ",11,accent,true);
         addText(a,"Нужна для нажатий и вставки цены.",13,text,false);
         addAction(a,"Открыть настройки доступности",accent,v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         LinearLayout b=card(content);
         addText(b,"02  ЗАХВАТ ЭКРАНА",11,accent,true);
-        addText(b,"Разреши KEMTIZ получать изображение экрана через системное окно Android.",13,text,false);
-        addAction(b,"Разрешить захват экрана",accent,v->{
-            MediaProjectionManager manager=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
-            startActivityForResult(manager.createScreenCaptureIntent(),REQUEST_SCREEN_CAPTURE);
-        });
+        addText(b,"Теперь системное окно разрешения будет появляться автоматически при первом нажатии СТАРТ в плавающем окне. Отдельно открывать его здесь не нужно.",13,text,false);
         LinearLayout d=card(content);
         addText(d,"03  ПОВЕРХ ДРУГИХ ОКОН",11,accent,true);
         addText(d,"Дополнительное разрешение для будущих плавающих элементов.",13,text,false);
@@ -157,6 +153,18 @@ public class MainActivity extends Activity {
             field(form,"commission_rate","Комиссия (0.20 = 20%)","0.20",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
             field(form,"max_repeat_orders","Максимум попыток","2",InputType.TYPE_CLASS_NUMBER);
             field(form,"max_spend_extra_gold","Допуск расхода сверх цены (G)","0.10",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            addText(form,"РЕЖИМ ВВОДА ЦЕНЫ",11,accent,true);
+            addText(form,"Телефон открывает экранную клавиатуру и вставляет цену. BlueStacks использует прямую команду вставки из буфера (аналог Ctrl+V).",11,muted,false);
+            RadioGroup inputMode=new RadioGroup(this);
+            inputMode.setOrientation(RadioGroup.VERTICAL);
+            RadioButton phoneMode=new RadioButton(this);phoneMode.setText("Телефон — клавиатура + вставка");phoneMode.setTextColor(text);
+            RadioButton pcMode=new RadioButton(this);pcMode.setText("BlueStacks — вставка Ctrl+V");pcMode.setTextColor(text);
+            inputMode.addView(phoneMode);inputMode.addView(pcMode);
+            String selectedMode=getSharedPreferences("kemtiz",0).getString("input_mode","phone");
+            phoneMode.setChecked(!"pc".equals(selectedMode));pcMode.setChecked("pc".equals(selectedMode));
+            inputMode.setOnCheckedChangeListener((group,checkedId)->getSharedPreferences("kemtiz",0).edit()
+                    .putString("input_mode",checkedId==pcMode.getId()?"pc":"phone").apply());
+            form.addView(inputMode);
             addText(form,"Проверяй эти значения перед запуском автоматизации.",11,muted,false);
         } else if(settingsPage==SET_COORDS) {
             addText(form,"РАЗМЕР ЭКРАНА",11,accent,true);
@@ -166,13 +174,13 @@ public class MainActivity extends Activity {
             field(form,"error_white_threshold","Порог белого маркера ошибки (0–255)","230",InputType.TYPE_CLASS_NUMBER);
             addText(form,"OCR-ОБЛАСТИ  •  X1,Y1,X2,Y2",11,accent,true);
             field(form,"request","Область цены заявки","1217,102,1347,136",InputType.TYPE_CLASS_TEXT);
-            field(form,"minimum","Область минимальной цены","755,396,965,464",InputType.TYPE_CLASS_TEXT);
+            field(form,"minimum","Область минимальной цены","650,390,875,460",InputType.TYPE_CLASS_TEXT);
             field(form,"balance","Область баланса","1404,21,1544,55",InputType.TYPE_CLASS_TEXT);
             addText(form,"ТОЧКИ НАЖАТИЙ  •  X,Y",11,accent,true);
             field(form,"open_order","Кнопка «Заказать» на рынке","1474,124",InputType.TYPE_CLASS_TEXT);
             field(form,"confirm","Подтвердить заявку","900,665",InputType.TYPE_CLASS_TEXT);
             field(form,"cancel","Отменить заявку","1467,198",InputType.TYPE_CLASS_TEXT);
-            field(form,"price_input","Поле ввода цены","860,430",InputType.TYPE_CLASS_TEXT);
+            field(form,"price_input","Поле ввода цены","760,425",InputType.TYPE_CLASS_TEXT);
             field(form,"close","Крестик окна заявки","1345,320",InputType.TYPE_CLASS_TEXT);
             field(form,"cancel_check","Точка проверки маркера","1467,198",InputType.TYPE_CLASS_TEXT);
         } else {
