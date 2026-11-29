@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
         if(appContext!=null){android.content.SharedPreferences p=appContext.getSharedPreferences("kemtiz_log",0);String next=p.getString("entries","")+line;if(next.length()>14000)next=next.substring(next.length()-10000);p.edit().putString("entries",next).apply();}
         if(logView!=null)logView.post(()->{logView.append(line);if(logView.length()>14000)logView.setText(logView.getText().subSequence(logView.length()-10000,logView.length()));});
     }
-    private TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+    private TextView text(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(Math.max(8f,size*0.80f));t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);return d;}
-    private int dp(int value){return (int)(value*getResources().getDisplayMetrics().density+0.5f);}
+    private int dp(int value){return (int)(value*0.67f*getResources().getDisplayMetrics().density+0.5f);}
 }
