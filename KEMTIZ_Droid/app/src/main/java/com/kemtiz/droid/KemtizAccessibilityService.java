@@ -176,6 +176,13 @@ public class KemtizAccessibilityService extends AccessibilityService {
                 AccessibilityNodeInfo node=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
                 if(node!=null) {
                     if("pc".equals(mode)) {
+                        CharSequence existing=node.getText();
+                        if(existing!=null && existing.length()>0) {
+                            Bundle selection=new Bundle();
+                            selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,0);
+                            selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,existing.length());
+                            node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selection);
+                        }
                         pasted=node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
                     } else {
                         Bundle args=new Bundle();
