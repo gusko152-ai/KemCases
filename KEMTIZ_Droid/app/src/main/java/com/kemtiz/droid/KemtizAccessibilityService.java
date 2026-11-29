@@ -159,6 +159,17 @@ public class KemtizAccessibilityService extends AccessibilityService {
     // BlueStacks mode uses the focused field's clipboard paste action, equivalent to Ctrl+V.
     public void pastePriceAt(String value,float x,float y,int refW,int refH,int actualW,int actualH,
                              String mode,Runnable finished) {
+        pastePriceInternal(value,x,y,refW,refH,actualW,actualH,mode,finished,true);
+    }
+
+    // Used only after AutomationService has already focused the price field and opened the keyboard.
+    public void pastePriceAtFocused(String value,float x,float y,int refW,int refH,int actualW,int actualH,
+                                    String mode,Runnable finished) {
+        pastePriceInternal(value,x,y,refW,refH,actualW,actualH,mode,finished,false);
+    }
+
+    private void pastePriceInternal(String value,float x,float y,int refW,int refH,int actualW,int actualH,
+                                    String mode,Runnable finished,boolean tapFirst) {
         final boolean pc="pc".equals(mode);
         try {
             ClipboardManager cm=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
@@ -169,9 +180,9 @@ public class KemtizAccessibilityService extends AccessibilityService {
             return;
         }
 
-        // Tap the dynamically detected numeric price field. This is what opens the phone keyboard.
-        tapScaled(x,y,refW,refH,actualW,actualH);
-        long wait=pc?400:Math.max(1000,readKeyboardDelay());
+        // Normal order flow taps once. Startup flow may already have focused the field.
+        if(tapFirst)tapScaled(x,y,refW,refH,actualW,actualH);
+        long wait=pc?300:Math.max(450,readKeyboardDelay());
         main.postDelayed(() -> {
             boolean pasted=false;
             AccessibilityNodeInfo root=getRootInActiveWindow();
