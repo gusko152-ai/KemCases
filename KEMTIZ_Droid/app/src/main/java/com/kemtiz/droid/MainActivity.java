@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
         addText(status,"СОСТОЯНИЕ ПРИЛОЖЕНИЯ",10,muted,true);
         addText(status,"Готов к запуску",18,accent,true);
         addText(status,"Перед стартом проверь доступность и захват экрана.",12,muted,false);
-        addAction(status,"ОТКРЫТЬ ПЛАВАЮЩЕЕ ОКНО KEMTIZ",accent,v->{save();if(Build.VERSION.SDK_INT>=23&&!Settings.canDrawOverlays(this)){startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));logLine("Разреши отображение поверх других окон, затем снова нажми кнопку.");return;}Intent i=new Intent(this,OverlayControlService.class);i.setAction("show");startService(i);});
+        addAction(status,"ОТКРЫТЬ ПЛАВАЮЩЕЕ ОКНО KEMTIZ",accent,v->{save();if(Build.VERSION.SDK_INT>=23&&!Settings.canDrawOverlays(this)){startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName())));logLine("Разреши отображение поверх других окон, затем снова нажми кнопку.");return;}Intent i=new Intent(this,OverlayControlService.class);i.setAction("show");startService(i);if(!KemtizAccessibilityService.isScreenCaptureReady()){startActivity(new Intent(this,CapturePermissionActivity.class));}});
         addText(status,"Торговый цикл запускается только кнопкой СТАРТ в плавающем окне.",11,muted,false);
         LinearLayout quick=card(content);
         addText(quick,"БЫСТРЫЕ ДЕЙСТВИЯ",10,muted,true);
