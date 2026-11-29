@@ -261,14 +261,14 @@ public class AutomationService extends Service {
                     if(cancel!=null)log("[CALIBRATION] «Отмена» уже видна: "+Math.round(cancelX)+","+Math.round(cancelY));
                     updateOverlayStatus("● ОТКРЫВАЮ ФОРМУ ЗАЯВКИ");
                     tapAt(marketOrderX,marketOrderY);
-                    handler.postDelayed(AutomationService.this::focusAndReadMinimum,Math.max(500,integer("open_order_delay_ms",700)));
+                    handler.postDelayed(AutomationService.this::focusAndReadMinimum,Math.min(700,Math.max(350,integer("open_order_delay_ms",500))));
                     return;
                 }
                 if(close!=null){closeX=close[0]*screenWidth/frame.getWidth();closeY=close[1]*screenHeight/frame.getHeight();frame.recycle();tapAt(closeX,closeY);}
                 else frame.recycle();
                 long sec=Math.min(30,(System.currentTimeMillis()-calibrationStartedAt)/1000);
                 updateOverlayStatus("● ПОИСК КНОПОК ("+sec+"/30 СЕК)");
-                handler.postDelayed(AutomationService.this::calibrateStart,250);
+                handler.postDelayed(AutomationService.this::calibrateStart,150);
             }
             @Override public void failure(String error){if(running)handler.postDelayed(AutomationService.this::calibrateStart,300);}
         });
@@ -402,7 +402,7 @@ public class AutomationService extends Service {
                                 }
                                 log("[PROBE] Баланс для проверочной заявки подтверждён: "+KemtizEngine.format(balance)+" G.");
                                 enterProbePrice();
-                            }),Math.max(400,integer("keyboard_delay_ms",700)));
+                            }),Math.min(900,Math.max(400,integer("keyboard_delay_ms",650))));
                         });
             }
             @Override public void failure(String error) {
@@ -813,6 +813,7 @@ public class AutomationService extends Service {
             log("[PURCHASE] Подтверждена. Потрачено " + KemtizEngine.format(spend) + " G");
             log("[PROFIT] После комиссии: " + KemtizEngine.format(resale) + " G; результат: " + KemtizEngine.format(profit) + " G");
             orderActive = false;
+            awaitingOrderAppearance = false;
             ownPriceGuard = true;
             closeAndReopen();
             lastRefresh = System.currentTimeMillis();
@@ -878,6 +879,7 @@ public class AutomationService extends Service {
 
     private void finishWithoutPurchase() {
         orderActive = false;
+        awaitingOrderAppearance = false;
         blockSameLevel = true;
         blockedLevel = currentRequest;
         log("[ORDER] Покупки нет. Этот уровень временно заблокирован");
@@ -891,8 +893,7 @@ public class AutomationService extends Service {
     }
 
     private void closeAndReopen() {
-        log("[REFRESH] Закрываю окно крестиком: два нажатия с паузой.");
-        log("[REFRESH] Закрываю окно крестиком двумя нажатиями.");
+        log("[REFRESH] Закрываю окно крестиком двумя нажатиями с паузой.");
         tapAt(closeX,closeY);
         handler.postDelayed(() -> {
             if(!running)return;
