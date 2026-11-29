@@ -23,6 +23,7 @@ public class OverlayControlService extends Service {
     private View panel, pipettePanel, captureLayer;
     private TextView status, start, coords;
     private boolean automationRunning=false;
+    private boolean capturePermissionPending=false;
     private int startX,startY;
     private float touchX,touchY;
     private int selectedX=-1, selectedY=-1;
@@ -30,6 +31,11 @@ public class OverlayControlService extends Service {
     @Override public int onStartCommand(Intent intent,int flags,int id) {
         String action=intent==null?"show":intent.getAction();
         if("start".equals(action)) startAutomation();
+        else if("capture_ready".equals(action)) { capturePermissionPending=false; startAutomationNow(); }
+        else if("capture_denied".equals(action)) { capturePermissionPending=false; automationRunning=false;
+            if(status!=null)status.setText("● НУЖНО РАЗРЕШЕНИЕ ЗАХВАТА");
+            if(start!=null)start.setText("▶  ЗАПУСТИТЬ");
+        }
         else if("stop".equals(action)) stopAutomation();
         else if("status".equals(action)) {
             String value=intent==null?null:intent.getStringExtra("status");
@@ -170,15 +176,39 @@ public class OverlayControlService extends Service {
     private void removePipette(){removeCaptureLayer();if(pipettePanel!=null){try{wm.removeView(pipettePanel);}catch(Exception ignored){}pipettePanel=null;}coords=null;}
 
     private void startAutomation() {
+        if(automationRunning||capturePermissionPending)return;
+        if(KemtizAccessibilityService.active==null) {
+            if(status!=null)status.setText("● ВКЛЮЧИ ДОСТУПНОСТЬ");
+            MainActivity.logLine("Запуск отменён: включи службу специальных возможностей в настройках Android.");
+            return;
+        }
+        if(!KemtizAccessibilityService.isScreenCaptureReady()) {
+            capturePermissionPending=true;
+            if(status!=null)status.setText("● ПОДТВЕРДИ ЗАХВАТ ЭКРАНА");
+            MainActivity.logLine("Ожидаю системное подтверждение захвата экрана.");
+            try {
+                Intent permission=new Intent(this,CapturePermissionActivity.class);
+                permission.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(permission);
+            } catch(Exception e) {
+                capturePermissionPending=false;
+                if(status!=null)status.setText("● НЕ УДАЛОСЬ ОТКРЫТЬ РАЗРЕШЕНИЕ");
+                MainActivity.logLine("Не удалось открыть разрешение захвата: "+e.getMessage());
+            }
+            return;
+        }
+        startAutomationNow();
+    }
+
+    private void startAutomationNow() {
         if(automationRunning)return;
         if(KemtizAccessibilityService.active==null) {
             if(status!=null)status.setText("● ВКЛЮЧИ ДОСТУПНОСТЬ");
-            MainActivity.logLine("Запуск отменён: включи службу специальных возможностей.");
+            MainActivity.logLine("Запуск отменён: служба доступности не подключена.");
             return;
         }
         if(!KemtizAccessibilityService.isScreenCaptureReady()) {
             if(status!=null)status.setText("● НЕТ ЗАХВАТА ЭКРАНА");
-            MainActivity.logLine("Запуск отменён: сначала разреши захват экрана во вкладке Подключение.");
             return;
         }
         Intent i=new Intent(this,AutomationService.class);
