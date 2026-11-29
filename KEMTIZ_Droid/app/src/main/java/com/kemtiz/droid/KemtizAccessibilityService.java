@@ -34,33 +34,80 @@ public class KemtizAccessibilityService extends AccessibilityService {
     private static VirtualDisplay virtualDisplay;
     private static ImageReader imageReader;
     private static int captureWidth, captureHeight;
+    private static MediaProjection.Callback projectionCallback;
 
-    public static synchronized void startScreenCapture(MediaProjection mediaProjection, Context context) {
+    public static synchronized boolean startScreenCapture(MediaProjection mediaProjection, Context context) {
         stopScreenCapture();
-        if (mediaProjection == null) return;
-        WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
-        DisplayMetrics metrics = new DisplayMetrics();
-        wm.getDefaultDisplay().getRealMetrics(metrics);
-        captureWidth = metrics.widthPixels;
-        captureHeight = metrics.heightPixels;
-        projection = mediaProjection;
-        imageReader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3);
-        virtualDisplay = projection.createVirtualDisplay("KEMTIZ-screen-capture",
-                captureWidth, captureHeight, metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader.getSurface(), null, null);
+        if (mediaProjection == null) return false;
+        try {
+            WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+            DisplayMetrics metrics = new DisplayMetrics();
+            wm.getDefaultDisplay().getRealMetrics(metrics);
+            captureWidth = Math.max(1, metrics.widthPixels);
+            captureHeight = Math.max(1, metrics.heightPixels);
+            projection = mediaProjection;
+            projectionCallback = new MediaProjection.Callback() {
+                @Override public void onStop() {
+                    synchronized (KemtizAccessibilityService.class) {
+                        virtualDisplay = null;
+                        if (imageReader != null) { imageReader.close(); imageReader = null; }
+                        projection = null;
+                    }
+                    MainActivity.logLine("Системный захват экрана остановлен Android.");
+                }
+            };
+            projection.registerCallback(projectionCallback, new Handler(Looper.getMainLooper()));
+            imageReader = ImageReader.newInstance(captureWidth, captureHeight, PixelFormat.RGBA_8888, 3);
+            virtualDisplay = projection.createVirtualDisplay("KEMTIZ-screen-capture",
+                    captureWidth, captureHeight, metrics.densityDpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader.getSurface(), null, mainHandler());
+            if (virtualDisplay == null) throw new IllegalStateException("VirtualDisplay не создан");
+            return true;
+        } catch (Throwable error) {
+            MainActivity.logLine("Не удалось запустить захват экрана: " + error.getClass().getSimpleName()
+                    + ": " + error.getMessage());
+            try { stopScreenCapture(); } catch (Throwable ignored) {}
+            return false;
+        }
     }
+
+    private static Handler mainHandler() { return new Handler(Looper.getMainLooper()); }
 
     public static synchronized boolean isScreenCaptureReady() {
         return projection != null && virtualDisplay != null && imageReader != null;
     }
 
     public static synchronized void stopScreenCapture() {
-        if (virtualDisplay != null) { virtualDisplay.release(); virtualDisplay = null; }
-        if (imageReader != null) { imageReader.close(); imageReader = null; }
-        if (projection != null) { projection.stop(); projection = null; }
+        if (virtualDisplay != null) { try { virtualDisplay.release(); } catch (Exception ignored) {} virtualDisplay = null; }
+        if (imageReader != null) { try { imageReader.close(); } catch (Exception ignored) {} imageReader = null; }
+        if (projection != null) {
+            try { if (projectionCallback != null) projection.unregisterCallback(projectionCallback); } catch (Exception ignored) {}
+            try { projection.stop(); } catch (Exception ignored) {}
+            projection = null;
+            projectionCallback = null;
+        }
     }
 
-    @Override public void onServiceConnected() { super.onServiceConnected(); active=this; }
+    @Override public void onServiceConnected() {
+        super.onServiceConnected();
+        active=this;
+        try {
+            android.accessibilityservice.AccessibilityServiceInfo info=getServiceInfo();
+            if(info!=null) {
+                info.eventTypes=android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                        | android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                        | android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED;
+                info.feedbackType=android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_GENERIC;
+                info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+                        | android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;
+                info.notificationTimeout=80;
+                setServiceInfo(info);
+            }
+            MainActivity.logLine("Служба доступности подключена.");
+        } catch(Exception e) {
+            MainActivity.logLine("Настройка службы доступности: "+e.getMessage());
+        }
+    }
     @Override public void onAccessibilityEvent(AccessibilityEvent event) {}
     @Override public void onInterrupt() {}
     @Override public void onDestroy() { if(active==this) active=null; super.onDestroy(); }
@@ -105,43 +152,58 @@ public class KemtizAccessibilityService extends AccessibilityService {
     }
 
     public void pastePriceAt(String value,float x,float y,int refW,int refH,int actualW,int actualH) {
-        ClipboardManager cm=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
-        cm.setPrimaryClip(ClipData.newPlainText("KEMTIZ price",value));
+        pastePriceAt(value,x,y,refW,refH,actualW,actualH,"phone",null);
+    }
+
+    // phone: focus the field, allow the on-screen keyboard to appear, then use the clipboard menu.
+    // pc: use the focused field's paste action (the Android equivalent of Ctrl+V in BlueStacks).
+    public void pastePriceAt(String value,float x,float y,int refW,int refH,int actualW,int actualH,
+                             String mode,Runnable finished) {
+        try {
+            ClipboardManager cm=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("KEMTIZ price",value));
+        } catch(Exception e) {
+            MainActivity.logLine("Буфер обмена недоступен: "+e.getMessage());
+            if(finished!=null) finished.run();
+            return;
+        }
         tapScaled(x,y,refW,refH,actualW,actualH);
+        long focusDelay="pc".equals(mode)?450:900;
         main.postDelayed(() -> {
+            boolean pasted=false;
             AccessibilityNodeInfo root=getRootInActiveWindow();
             if(root!=null) {
                 AccessibilityNodeInfo node=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
-                boolean pasted=false;
                 if(node!=null) {
-                    Bundle args=new Bundle();
-                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
-                    pasted=node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);
-                    if(!pasted) pasted=node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
-                }
-                if(!pasted) {
-                    root.performAction(AccessibilityNodeInfo.ACTION_PASTE);
-                    // Some emulator game fields expose the Android clipboard menu only after a long press.
-                    float sx=(float)actualW/refW, sy=(float)actualH/refH;
-                    longPress(x*sx,y*sy,650);
-                    main.postDelayed(() -> {
-                        AccessibilityNodeInfo menu=getRootInActiveWindow();
-                        if(menu!=null) {
-                            clickPasteMenu(menu);
-                            menu.recycle();
-                        }
-                    },350);
+                    if("pc".equals(mode)) {
+                        pasted=node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                    } else {
+                        Bundle args=new Bundle();
+                        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+                        pasted=node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);
+                        if(!pasted) pasted=node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                    }
+                    node.recycle();
                 }
                 root.recycle();
-            } else {
-                float sx=(float)actualW/refW, sy=(float)actualH/refH;
-                longPress(x*sx,y*sy,650);
-                main.postDelayed(() -> {
-                    AccessibilityNodeInfo menu=getRootInActiveWindow();
-                    if(menu!=null) { clickPasteMenu(menu); menu.recycle(); }
-                },350);
             }
-        },250);
+            if(pasted) {
+                if(finished!=null) main.postDelayed(finished,350);
+                return;
+            }
+            // Fallback for game-rendered input fields which are absent from the accessibility tree.
+            float sx=(float)actualW/Math.max(1,refW), sy=(float)actualH/Math.max(1,refH);
+            longPress(x*sx,y*sy,650);
+            main.postDelayed(() -> {
+                AccessibilityNodeInfo menu=getRootInActiveWindow();
+                boolean menuPasted=false;
+                if(menu!=null) {
+                    menuPasted=clickPasteMenu(menu);
+                    menu.recycle();
+                }
+                if(finished!=null) main.postDelayed(finished,menuPasted?350:650);
+            },400);
+        },focusDelay);
     }
 
     private boolean clickPasteMenu(AccessibilityNodeInfo node) {
