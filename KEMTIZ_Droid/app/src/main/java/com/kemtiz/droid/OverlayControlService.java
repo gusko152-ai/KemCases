@@ -1,6 +1,9 @@
 package com.kemtiz.droid;
 
 import android.app.Service;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -25,6 +28,7 @@ public class OverlayControlService extends Service {
     private float touchX,touchY;
 
     @Override public int onStartCommand(Intent intent,int flags,int id) {
+        ensureForeground();
         String action=intent==null?"show":intent.getAction();
         if("start".equals(action))startAutomation();
         else if("stop".equals(action))stopAutomation();
@@ -37,6 +41,17 @@ public class OverlayControlService extends Service {
         else if("close".equals(action)){stopAutomation();removePanel();stopSelf();}
         else showPanel();
         return START_STICKY;
+    }
+
+    private void ensureForeground(){
+        if(Build.VERSION.SDK_INT>=26){
+            NotificationManager nm=getSystemService(NotificationManager.class);
+            nm.createNotificationChannel(new NotificationChannel("kemtiz_overlay","KEMTIZ floating controls",NotificationManager.IMPORTANCE_MIN));
+            Notification n=new Notification.Builder(this,"kemtiz_overlay")
+                    .setContentTitle("KEMTIZ Droid").setContentText("Плавающее управление активно")
+                    .setSmallIcon(android.R.drawable.ic_menu_manage).build();
+            startForeground(6,n);
+        }
     }
 
     private int overlayType(){
@@ -115,6 +130,6 @@ public class OverlayControlService extends Service {
     private TextView txt(String value,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
     private TextView button(String value,int color){TextView t=txt(value,11,Color.WHITE,true);t.setGravity(Gravity.CENTER);t.setPadding(dp(6),dp(5),dp(6),dp(5));t.setBackground(bg(color,color,dp(10)));return t;}
     private int dp(int n){return (int)(n*getResources().getDisplayMetrics().density+0.5f);}
-    @Override public void onDestroy(){stopAutomation();removePanel();super.onDestroy();}
+    @Override public void onDestroy(){stopAutomation();removePanel();if(Build.VERSION.SDK_INT>=24)stopForeground(true);super.onDestroy();}
     @Override public IBinder onBind(Intent intent){return null;}
 }
