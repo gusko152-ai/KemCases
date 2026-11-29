@@ -319,7 +319,16 @@ public class AutomationService extends Service {
             minimumCandidate=price;
             minimumStableCount=2;
             log("[PROBE] Исходная минимальная цена сохранена: "+KemtizEngine.format(minimumPrice)+" G.");
-            enterProbePrice();
+            readPriceRegion("balance","1404,21,1544,55",(balance,balanceRaw,balanceFrame)->{
+                if(balanceFrame!=null)balanceFrame.recycle();
+                if(!running)return;
+                if(balance<0.03f) {
+                    stopForStartup("Не удалось подтвердить баланс не меньше 0.03 G: OCR='"+balanceRaw+"'. Проверочная заявка не отправлена.");
+                    return;
+                }
+                log("[PROBE] Баланс для проверочной заявки подтверждён: "+KemtizEngine.format(balance)+" G.");
+                enterProbePrice();
+            });
         }),Math.max(700,integer("keyboard_delay_ms",1000)));
     }
 
