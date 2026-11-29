@@ -73,6 +73,7 @@ public class AutomationService extends Service {
     private long calibrationStartedAt=0L;
     private boolean calibrationDone=false;
     private boolean probeVerified=false;
+    private boolean calibrationCached=false;
     private static final long STARTUP_TIMEOUT_MS=30000L;
 
     private static final class Sample {
@@ -151,9 +152,17 @@ public class AutomationService extends Service {
         catch (Exception e) { return fallback; }
     }
     private void loadConfig() {
-        // Screen geometry is learned from the first captured frame; no user-entered coordinates.
-        screenWidth=1;screenHeight=1;displayWidth=1;displayHeight=1;
-        marketOrderX=marketOrderY=cancelX=cancelY=confirmX=confirmY=inputX=inputY=closeX=closeY=0f;
+        // Reuse verified screen geometry and tap targets from the previous successful startup.
+        android.content.SharedPreferences saved=prefs();
+        screenWidth=saved.getInt("cal_screen_width",1);screenHeight=saved.getInt("cal_screen_height",1);
+        displayWidth=screenWidth;displayHeight=screenHeight;
+        calibrationCached=saved.getBoolean("cal_ready",false)&&screenWidth>1&&screenHeight>1;
+        marketOrderX=saved.getFloat("cal_order_x",0f);marketOrderY=saved.getFloat("cal_order_y",0f);
+        inputX=saved.getFloat("cal_input_x",0f);inputY=saved.getFloat("cal_input_y",0f);
+        confirmX=saved.getFloat("cal_confirm_x",0f);confirmY=saved.getFloat("cal_confirm_y",0f);
+        cancelX=saved.getFloat("cal_cancel_x",0f);cancelY=saved.getFloat("cal_cancel_y",0f);
+        closeX=saved.getFloat("cal_close_x",0f);closeY=saved.getFloat("cal_close_y",0f);
+        if(!calibrationCached||marketOrderX<=0f||inputX<=0f){screenWidth=1;screenHeight=1;calibrationCached=false;}
         cancelThreshold=integer("cancel_white_threshold",230);
         errorThreshold=integer("error_white_threshold",230);
     }
@@ -250,7 +259,13 @@ public class AutomationService extends Service {
                     log("[SCREEN] Автоматически определён экран "+screenWidth+"×"+screenHeight+" px.");
                 }
                 displayWidth=frame.getWidth(); displayHeight=frame.getHeight();
-                float[] order=findColorCenter(frame,.76f,.10f,.995f,.29f,0);
+                float[] order=null;
+                if(calibrationCached&&screenWidth>1&&screenHeight>1) {
+                    float nx=marketOrderX/screenWidth,ny=marketOrderY/screenHeight;
+                    order=findColorCenter(frame,Math.max(0f,nx-.075f),Math.max(0f,ny-.055f),Math.min(1f,nx+.075f),Math.min(1f,ny+.055f),0);
+                    if(order!=null)log("[CALIBRATION] Использую сохранённое расположение кнопок.");
+                }
+                if(order==null)order=findColorCenter(frame,.76f,.10f,.995f,.29f,0);
                 float[] close=findColorCenter(frame,.70f,.23f,.92f,.50f,2);
                 if(order!=null){
                     marketOrderX=order[0]*screenWidth/frame.getWidth(); marketOrderY=order[1]*screenHeight/frame.getHeight();
@@ -442,7 +457,7 @@ public class AutomationService extends Service {
 
     private void verifyInputAndConfirm(float expected,int attempt,boolean probe) {
         if(!running)return;
-        readPriceRegion("minimum","650,390,875,460",(price,raw,frame)->{
+        verifyExpectedPrice(expected,(matched,raw,frame)->{
             float[] submit=null;
             if(frame!=null) {
                 submit=findColorCenter(frame,.22f,.56f,.86f,.91f,0);
@@ -453,8 +468,8 @@ public class AutomationService extends Service {
                 frame.recycle();
             }
             if(!running)return;
-            if(price>0f && Math.abs(KemtizEngine.round(price)-KemtizEngine.round(expected))<=0.001f && submit!=null) {
-                log("[INPUT] Поле проверено: "+KemtizEngine.format(price)+" G. Кнопка подтверждения найдена.");
+            if(matched && submit!=null) {
+                log("[INPUT] Значение "+KemtizEngine.format(expected)+" G найдено в кадре (OCR: '"+raw+"'). Кнопка подтверждения найдена.");
                 tapAt(confirmX,confirmY);
                 handler.postDelayed(() -> {
                     if(probe) {
@@ -471,19 +486,62 @@ public class AutomationService extends Service {
                 },probe?Math.max(1500,integer("order_cancel_wait_ms",1500)):integer("after_confirm_delay_ms",200));
                 return;
             }
-            log("[INPUT] Проверка не пройдена: ожидалось "+KemtizEngine.format(expected)+", OCR='"+raw+"'. Подтверждение не нажимаю.");
+            log("[INPUT] Значение "+KemtizEngine.format(expected)+" не подтверждено: OCR='"+raw+"'. Подтверждение не нажимаю.");
             if(attempt<1 && (!probe || System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS)) {
                 KemtizAccessibilityService service=KemtizAccessibilityService.active;
-                if(service!=null) {
-                    service.pastePriceAtFocused(KemtizEngine.format(expected),inputX,inputY,screenWidth,screenHeight,
-                            displayWidth,displayHeight,str("input_mode","phone"),
-                            () -> verifyInputAndConfirm(expected,attempt+1,probe));
-                }
-            } else if(probe) stopForStartup("Не удалось подтвердить, что в поле стоит ровно 0.03 G.");
+                if(service!=null) service.pastePriceAtFocused(KemtizEngine.format(expected),inputX,inputY,screenWidth,screenHeight,
+                        displayWidth,displayHeight,str("input_mode","phone"),
+                        () -> verifyInputAndConfirm(expected,attempt+1,probe));
+            } else if(probe) stopForStartup("Не удалось подтвердить значение в поле цены после двух попыток.");
             else {
                 log("[ORDER] Цена не прошла проверку ввода. Заявка не отправлена.");
                 finishWithoutPurchase();
             }
+        });
+    }
+
+    private interface ExpectedPriceCallback { void done(boolean matched,String raw,Bitmap frame); }
+
+    private void verifyExpectedPrice(float expected,ExpectedPriceCallback callback) {
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a==null){callback.done(false,"служба доступности недоступна",null);return;}
+        a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
+            @Override public void success(Bitmap frame) {
+                TextRecognizer recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                recognizer.process(InputImage.fromBitmap(frame,0))
+                        .addOnSuccessListener(result->{
+                            StringBuilder seen=new StringBuilder();
+                            String expectedDigits=KemtizEngine.format(expected).replaceAll("[^0-9]","");
+                            boolean found=false;
+                            double bestScore=Double.MAX_VALUE;
+                            String bestRaw="";
+                            float tx=inputX*frame.getWidth()/Math.max(1,screenWidth);
+                            float ty=inputY*frame.getHeight()/Math.max(1,screenHeight);
+                            for(Text.TextBlock block:result.getTextBlocks())for(Text.Line line:block.getLines()) {
+                                android.graphics.Rect bounds=line.getBoundingBox();
+                                if(bounds==null)continue;
+                                float cx=bounds.centerX(),cy=bounds.centerY();
+                                if(cx<frame.getWidth()*.12f||cx>frame.getWidth()*.90f
+                                        ||cy<frame.getHeight()*.25f||cy>frame.getHeight()*.78f)continue;
+                                String raw=line.getText();
+                                String digits=raw.replaceAll("[^0-9]","");
+                                boolean exactDigits=expectedDigits.equals(digits);
+                                boolean parsed=false;
+                                try { parsed=Math.abs(KemtizEngine.parsePrice(raw)-expected)<=0.001f; } catch(Exception ignored) {}
+                                if(seen.length()>0)seen.append(" | ");
+                                seen.append(raw);
+                                if(exactDigits||parsed) {
+                                    double score=Math.abs(cx-tx)/frame.getWidth()+Math.abs(cy-ty)/frame.getHeight();
+                                    if(score<bestScore){bestScore=score;bestRaw=raw;found=true;}
+                                }
+                            }
+                            if(found)callback.done(true,bestRaw,frame);
+                            else callback.done(false,seen.length()==0?"в области цены OCR ничего не прочитал":seen.toString(),frame);
+                        })
+                        .addOnFailureListener(error->callback.done(false,"OCR: "+error.getMessage(),frame))
+                        .addOnCompleteListener(task->recognizer.close());
+            }
+            @Override public void failure(String error){callback.done(false,error,null);}
         });
     }
 
@@ -531,6 +589,8 @@ public class AutomationService extends Service {
                 if(!running)return;
                 if(cancel==null) {
                     log("[PROBE] Проверочная заявка 0.03 G отменена; кнопка «Отмена» больше не отображается.");
+                    saveVerifiedCalibration();
+                    log("[CALIBRATION] Проверенная раскладка сохранена для следующих запусков.");
                     lastRefresh=System.currentTimeMillis();
                     handler.postDelayed(AutomationService.this::scan,500);
                 } else if(attempt<3) {
@@ -546,6 +606,17 @@ public class AutomationService extends Service {
                 else stopForStartup("Не удалось проверить отмену тестовой заявки: "+error);
             }
         });
+    }
+
+    private void saveVerifiedCalibration() {
+        prefs().edit().putBoolean("cal_ready",true)
+                .putInt("cal_screen_width",screenWidth).putInt("cal_screen_height",screenHeight)
+                .putFloat("cal_order_x",marketOrderX).putFloat("cal_order_y",marketOrderY)
+                .putFloat("cal_input_x",inputX).putFloat("cal_input_y",inputY)
+                .putFloat("cal_confirm_x",confirmX).putFloat("cal_confirm_y",confirmY)
+                .putFloat("cal_cancel_x",cancelX).putFloat("cal_cancel_y",cancelY)
+                .putFloat("cal_close_x",closeX).putFloat("cal_close_y",closeY).apply();
+        calibrationCached=true;
     }
 
     private void stopForStartup(String reason) {
