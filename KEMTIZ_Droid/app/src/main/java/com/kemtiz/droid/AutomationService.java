@@ -55,6 +55,9 @@ public class AutomationService extends Service {
     private int attempt = 0;
     private long lastRefresh = 0L;
     private long orderStarted = 0L;
+    private long orderSubmitAt = 0L;
+    private long probeSubmitAt = 0L;
+    private boolean awaitingOrderAppearance = false;
     private long lastCancelTap = 0L;
     private int screenWidth = 1;
     private int screenHeight = 1;
@@ -301,8 +304,7 @@ public class AutomationService extends Service {
                                     if(score<bestScore){bestScore=score;best=bounds;bestPrice=value;bestRaw=line.getText();}
                                 }
                                 if(best!=null) {
-                                    inputX=best.centerX()*screenWidth/frame.getWidth();
-                                    inputY=best.centerY()*screenHeight/frame.getHeight();
+                                    // Reading the displayed number must never move the saved tap target.
                                     callback.done(bestPrice,bestRaw,frame);
                                 } else callback.done(0f,"Поле цены не найдено по OCR",frame);
                             })
@@ -342,6 +344,7 @@ public class AutomationService extends Service {
         a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
             @Override public void success(Bitmap frame) {
                 final boolean[] priceFieldFound={false};
+                final float[] detectedPrice={0f};
                 TextRecognizer recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
                 recognizer.process(InputImage.fromBitmap(frame,0))
                         .addOnSuccessListener(result -> {
@@ -366,6 +369,7 @@ public class AutomationService extends Service {
                             }
                             if(best!=null) {
                                 priceFieldFound[0]=true;
+                                detectedPrice[0]=bestPrice;
                                 inputX=best.centerX()*screenWidth/frame.getWidth();
                                 inputY=best.centerY()*screenHeight/frame.getHeight();
                                 prefs().edit().putString("price_input",Math.round(inputX)+","+Math.round(inputY)).apply();
@@ -383,31 +387,22 @@ public class AutomationService extends Service {
                                 stopForStartup("Не найдено поле цены. Безопасно остановился, поле количества не нажимал.");
                                 return;
                             }
+                            minimumPrice=detectedPrice[0];
+                            minimumCandidate=minimumPrice;
+                            minimumStableCount=2;
+                            log("[PROBE] Исходная минимальная цена считана ДО открытия клавиатуры: "+KemtizEngine.format(minimumPrice)+" G.");
+                            // One tap only: focus the upper price input. The following paste routine must not tap again.
                             tapAt(inputX,inputY);
-                            handler.postDelayed(() -> readPriceRegion("minimum","650,390,875,460",(price,raw,priceFrame)->{
-                                if(priceFrame!=null)priceFrame.recycle();
+                            handler.postDelayed(() -> readPriceRegion("balance","1404,21,1544,55",(balance,balanceRaw,balanceFrame)->{
+                                if(balanceFrame!=null)balanceFrame.recycle();
                                 if(!running)return;
-                                if(price<=0f || price<=0.03f) {
-                                    log("[PROBE] Не удалось прочитать исходную минимальную цену из поля: '"+raw+"'. Не меняю и не подтверждаю заявку.");
-                                    stopForStartup("Не распознана минимальная цена.");
+                                if(balance<0.03f) {
+                                    stopForStartup("Не удалось подтвердить баланс не меньше 0.03 G: OCR='"+balanceRaw+"'. Проверочная заявка не отправлена.");
                                     return;
                                 }
-                                if(price<=0.03f){stopForStartup("Минимальная цена не выше 0.03 G. Проверочная заявка не отправлена.");return;}
-                                minimumPrice=price;
-                                minimumCandidate=price;
-                                minimumStableCount=2;
-                                log("[PROBE] Исходная минимальная цена сохранена: "+KemtizEngine.format(minimumPrice)+" G.");
-                                readPriceRegion("balance","1404,21,1544,55",(balance,balanceRaw,balanceFrame)->{
-                                    if(balanceFrame!=null)balanceFrame.recycle();
-                                    if(!running)return;
-                                    if(balance<0.03f) {
-                                        stopForStartup("Не удалось подтвердить баланс не меньше 0.03 G: OCR='"+balanceRaw+"'. Проверочная заявка не отправлена.");
-                                        return;
-                                    }
-                                    log("[PROBE] Баланс для проверочной заявки подтверждён: "+KemtizEngine.format(balance)+" G.");
-                                    enterProbePrice();
-                                });
-                            }),Math.max(700,integer("keyboard_delay_ms",1000)));
+                                log("[PROBE] Баланс для проверочной заявки подтверждён: "+KemtizEngine.format(balance)+" G.");
+                                enterProbePrice();
+                            }),Math.max(400,integer("keyboard_delay_ms",700)));
                         });
             }
             @Override public void failure(String error) {
@@ -477,7 +472,7 @@ public class AutomationService extends Service {
             if(attempt<1 && (!probe || System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS)) {
                 KemtizAccessibilityService service=KemtizAccessibilityService.active;
                 if(service!=null) {
-                    service.pastePriceAt(KemtizEngine.format(expected),inputX,inputY,screenWidth,screenHeight,
+                    service.pastePriceAtFocused(KemtizEngine.format(expected),inputX,inputY,screenWidth,screenHeight,
                             displayWidth,displayHeight,str("input_mode","phone"),
                             () -> verifyInputAndConfirm(expected,attempt+1,probe));
                 }
@@ -513,9 +508,9 @@ public class AutomationService extends Service {
                 handler.postDelayed(() -> verifyProbeCancelled(0),500);
                 return;
             }
-            if(attempt<3 && System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS) {
-                log("[PROBE] Проверка результата "+(attempt+1)+"/4: цена='"+raw+"', кнопка отмены="+(cancelFound?"найдена":"не найдена")+". Повторяю чтение.");
-                handler.postDelayed(() -> verifyProbeSubmitted(attempt+1),500);
+            if(System.currentTimeMillis()-probeSubmitAt<12000L && System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS) {
+                if(attempt==0 || attempt%5==0)log("[PROBE] Ожидаю фактическое появление заявки 0.03 G: цена='"+raw+"', кнопка отмены="+(cancelFound?"найдена":"не найдена")+". Проверка "+(attempt+1)+".");
+                handler.postDelayed(() -> verifyProbeSubmitted(attempt+1),400);
             } else {
                 stopForStartup("Не удалось доказать, что заявка 0.03 G выставлена и кнопка «Отмена» появилась. Дальше не торгую.");
             }
@@ -795,8 +790,7 @@ public class AutomationService extends Service {
         lastOwnPrice = lockedPrice;
         ownPriceGuard = true;
         log("[ORDER] Попытка " + attempt + " из " + integer("max_repeat_orders", 2));
-        // Open the order dialog first. On both phone and emulator the price field must be focused
-        // before clipboard paste; the value is OCR-verified before the orange submit button is tapped.
+        // Open the order dialog first. The paste helper focuses the price field once, then pastes.
         tapAt(marketOrderX,marketOrderY);
         handler.postDelayed(() -> {
             KemtizAccessibilityService a=KemtizAccessibilityService.active;
@@ -823,6 +817,23 @@ public class AutomationService extends Service {
             lastRefresh = System.currentTimeMillis();
             schedule(integer("after_refresh_wait_ms", 1200));
             return;
+        }
+        if(awaitingOrderAppearance) {
+            if(marker) {
+                awaitingOrderAppearance=false;
+                orderStarted=System.currentTimeMillis();
+                log("[ORDER] Кнопка «Отмена» появилась — заявка действительно принята. Начинаю отсчёт 1500 мс с момента появления.");
+            } else {
+                long pending=System.currentTimeMillis()-orderSubmitAt;
+                if(pending<15000L) {
+                    if(pending<500 || pending/1000!=(pending-250)/1000)log("[ORDER] Сервер ещё обрабатывает заявку; жду появления кнопки «Отмена» ("+(pending/1000)+" сек).");
+                    schedule(integer("balance_check_interval_ms",250));
+                    return;
+                }
+                log("[ORDER] За 15 секунд заявка не появилась. Не закрываю рынок и не отправляю повторную заявку: возможна задержка сервера. Останавливаюсь для безопасной проверки.");
+                stopAutomation();
+                return;
+            }
         }
         if (System.currentTimeMillis() - orderStarted < integer("order_cancel_wait_ms", 1500)) {
             schedule(integer("balance_check_interval_ms", 250)); return;
@@ -879,6 +890,7 @@ public class AutomationService extends Service {
     }
 
     private void closeAndReopen() {
+        log("[REFRESH] Закрываю окно крестиком: два нажатия с паузой.");
         tapAt(closeX,closeY);
         handler.postDelayed(() -> {
             if(!running)return;
@@ -888,7 +900,7 @@ public class AutomationService extends Service {
                 tapAt(marketOrderX,marketOrderY);
                 updateOverlayStatus("● ОБНОВЛЯЮ РЫНОК");
             },Math.max(250,integer("refresh_gap_ms",300)));
-        },Math.max(250,integer("refresh_gap_ms",300)));
+        },Math.max(300,integer("refresh_gap_ms",350)));
     }
 
     @Override public IBinder onBind(Intent intent) { return null; }
