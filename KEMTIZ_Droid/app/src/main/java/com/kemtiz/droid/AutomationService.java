@@ -434,7 +434,7 @@ public class AutomationService extends Service {
         updateOverlayStatus("● ВСТАВЛЯЮ 0.03 G");
         String mode=str("input_mode","phone");
         log("[PROBE] Режим ввода: "+("pc".equals(mode)?"BlueStacks / Ctrl+V":"Телефон / экранная клавиатура")+". Проверяю поле до подтверждения.");
-        a.pastePriceAt("0.03",inputX,inputY,screenWidth,screenHeight,displayWidth,displayHeight,mode,
+        a.pastePriceAtFocused("0.03",inputX,inputY,screenWidth,screenHeight,displayWidth,displayHeight,mode,
                 () -> verifyInputAndConfirm(0.03f,0,true));
     }
 
