@@ -155,6 +155,8 @@ public class MainActivity extends Activity {
             field(form,"commission_rate","Комиссия (0.20 = 20%)","0.20",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
             field(form,"max_repeat_orders","Максимум попыток","2",InputType.TYPE_CLASS_NUMBER);
             field(form,"max_spend_extra_gold","Допуск расхода сверх цены (G)","0.10",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            addText(form,"ПРОВЕРКА ПРИ ЗАПУСКЕ",11,accent,true);
+            addText(form,"KEMTIZ выставляет реальную заявку 0.03 G. Перед подтверждением проверяет введённую цену, после отправки проверяет строку вашей заявки и кнопку «Отмена». Если проверка не проходит — останавливается. Заявка 0.03 G остаётся активной, пока её не заменит следующая заявка или пока вы не отмените её.",11,muted,false);
             addText(form,"РЕЖИМ ВВОДА ЦЕНЫ",11,accent,true);
             addText(form,"Телефон открывает экранную клавиатуру и вставляет цену. BlueStacks использует прямую команду вставки из буфера (аналог Ctrl+V).",11,muted,false);
             RadioGroup inputMode=new RadioGroup(this);
