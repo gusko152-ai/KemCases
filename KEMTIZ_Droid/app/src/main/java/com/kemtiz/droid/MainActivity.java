@@ -176,6 +176,7 @@ public class MainActivity extends Activity {
             field(form,"error_white_threshold","Порог белого маркера ошибки (0–255)","230",InputType.TYPE_CLASS_NUMBER);
             addText(form,"OCR-ОБЛАСТИ  •  X1,Y1,X2,Y2",11,accent,true);
             field(form,"request","Область цены заявки","1217,102,1347,136",InputType.TYPE_CLASS_TEXT);
+            field(form,"own_request","Область моей заявки","1217,165,1347,195",InputType.TYPE_CLASS_TEXT);
             field(form,"minimum","Область минимальной цены","650,390,875,460",InputType.TYPE_CLASS_TEXT);
             field(form,"balance","Область баланса","1404,21,1544,55",InputType.TYPE_CLASS_TEXT);
             addText(form,"ТОЧКИ НАЖАТИЙ  •  X,Y",11,accent,true);
