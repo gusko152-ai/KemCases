@@ -155,50 +155,47 @@ public class KemtizAccessibilityService extends AccessibilityService {
         pastePriceAt(value,x,y,refW,refH,actualW,actualH,"phone",null);
     }
 
-    // phone: focus the field, allow the on-screen keyboard to appear, then use the clipboard menu.
-    // pc: use the focused field's paste action (the Android equivalent of Ctrl+V in BlueStacks).
+    // Phone mode deliberately focuses the field first and gives Android time to show its soft keyboard.
+    // BlueStacks mode uses the focused field's clipboard paste action, equivalent to Ctrl+V.
     public void pastePriceAt(String value,float x,float y,int refW,int refH,int actualW,int actualH,
                              String mode,Runnable finished) {
+        final boolean pc="pc".equals(mode);
         try {
             ClipboardManager cm=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("KEMTIZ price",value));
         } catch(Exception e) {
             MainActivity.logLine("Буфер обмена недоступен: "+e.getMessage());
-            if(finished!=null) finished.run();
+            if(finished!=null)finished.run();
             return;
         }
+
+        // Tap the dynamically detected numeric price field. This is what opens the phone keyboard.
         tapScaled(x,y,refW,refH,actualW,actualH);
-        long focusDelay="pc".equals(mode)?450:900;
+        long wait=pc?400:Math.max(1000,readKeyboardDelay());
         main.postDelayed(() -> {
             boolean pasted=false;
             AccessibilityNodeInfo root=getRootInActiveWindow();
             if(root!=null) {
                 AccessibilityNodeInfo node=root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
                 if(node!=null) {
-                    if("pc".equals(mode)) {
-                        CharSequence existing=node.getText();
-                        if(existing!=null && existing.length()>0) {
-                            Bundle selection=new Bundle();
-                            selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,0);
-                            selection.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,existing.length());
-                            node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,selection);
-                        }
+                    try {
+                        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                        if(pc)selectAll(node);
                         pasted=node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
-                    } else {
-                        Bundle args=new Bundle();
-                        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
-                        pasted=node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);
-                        if(!pasted) pasted=node.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+                    } catch(Exception e) {
+                        MainActivity.logLine("Вставка в активное поле: "+e.getMessage());
                     }
                     node.recycle();
                 }
                 root.recycle();
             }
             if(pasted) {
-                if(finished!=null) main.postDelayed(finished,350);
+                if(finished!=null)main.postDelayed(finished,350);
                 return;
             }
-            // Fallback for game-rendered input fields which are absent from the accessibility tree.
+
+            // Game-rendered edit boxes may not expose an AccessibilityNodeInfo.
+            // Long press the focused input to open Android's native Paste popup.
             float sx=(float)actualW/Math.max(1,refW), sy=(float)actualH/Math.max(1,refH);
             longPress(x*sx,y*sy,650);
             main.postDelayed(() -> {
@@ -208,9 +205,27 @@ public class KemtizAccessibilityService extends AccessibilityService {
                     menuPasted=clickPasteMenu(menu);
                     menu.recycle();
                 }
-                if(finished!=null) main.postDelayed(finished,menuPasted?350:650);
-            },400);
-        },focusDelay);
+                if(finished!=null)main.postDelayed(finished,menuPasted?350:800);
+            },450);
+        },wait);
+    }
+
+    private int readKeyboardDelay() {
+        try {
+            return Integer.parseInt(getSharedPreferences("kemtiz",0).getString("keyboard_delay_ms","1100"));
+        } catch(Exception ignored) { return 1100; }
+    }
+
+    private void selectAll(AccessibilityNodeInfo node) {
+        try {
+            CharSequence existing=node.getText();
+            if(existing!=null&&existing.length()>0) {
+                Bundle args=new Bundle();
+                args.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT,0);
+                args.putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT,existing.length());
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION,args);
+            }
+        } catch(Exception ignored) {}
     }
 
     private boolean clickPasteMenu(AccessibilityNodeInfo node) {
