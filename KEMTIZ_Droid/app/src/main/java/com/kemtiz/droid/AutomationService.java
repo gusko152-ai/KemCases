@@ -69,6 +69,8 @@ public class AutomationService extends Service {
     private float confirmX=900f, confirmY=665f, inputX=860f, inputY=430f, closeX=1345f, closeY=320f;
     private long calibrationStartedAt=0L;
     private boolean calibrationDone=false;
+    private boolean probeVerified=false;
+    private static final long STARTUP_TIMEOUT_MS=30000L;
 
     private static final class Sample {
         float request, minimum, balance;
@@ -95,8 +97,8 @@ public class AutomationService extends Service {
                 return START_NOT_STICKY;
             }
             calibrationStartedAt=System.currentTimeMillis();
-            updateOverlayStatus("● ПОИСК КНОПОК (0/10 СЕК)");
-            log("[CALIBRATION] Автопоиск кнопок, лимит 10 секунд.");
+            updateOverlayStatus("● ПОИСК КНОПОК (0/30 СЕК)");
+            log("[CALIBRATION] Поиск элементов и проверочная заявка 0.03 G. Общий лимит 30 секунд.");
             calibrateStart();
         }
         return START_STICKY;
@@ -150,6 +152,8 @@ public class AutomationService extends Service {
         screenHeight = Math.max(1, integer("screen_height", 900));
         cancelThreshold = integer("cancel_white_threshold", 230);
         errorThreshold = integer("error_white_threshold", 230);
+        float[] input=point(str("price_input","760,425"),760,425);
+        inputX=input[0]; inputY=input[1];
     }
     private void log(String s) {
         Log.i("KEMTIZ", s);
@@ -230,8 +234,8 @@ public class AutomationService extends Service {
 
     private void calibrateStart() {
         if(!running||calibrationDone)return;
-        if(System.currentTimeMillis()-calibrationStartedAt>10000L){
-            log("[CALIBRATION] Кнопка «Заказать» не найдена за 10 секунд. Останавливаюсь без нажатий.");
+        if(System.currentTimeMillis()-calibrationStartedAt>STARTUP_TIMEOUT_MS){
+            log("[CALIBRATION] Не удалось завершить подготовку за 30 секунд. Останавливаюсь без торговых действий.");
             updateOverlayStatus("● ОШИБКА ПОИСКА КНОПОК"); stopAutomation(); return;
         }
         KemtizAccessibilityService a=KemtizAccessibilityService.active;
@@ -248,19 +252,167 @@ public class AutomationService extends Service {
                     if(cancel!=null){cancelX=cancel[0]*screenWidth/frame.getWidth();cancelY=cancel[1]*screenHeight/frame.getHeight();}
                     calibrationDone=true; frame.recycle();
                     log("[CALIBRATION] «Заказать»: "+Math.round(marketOrderX)+","+Math.round(marketOrderY));
-                    if(cancel!=null)log("[CALIBRATION] «Отмена»: "+Math.round(cancelX)+","+Math.round(cancelY));
-                    updateOverlayStatus("● ОТКРЫВАЮ ФОРМУ ЗАЯВКИ"); tapAt(marketOrderX,marketOrderY);
-                    handler.postDelayed(()->{if(running){updateOverlayStatus("● СКАНИРУЮ РЫНОК");scan();}},500);
+                    if(cancel!=null)log("[CALIBRATION] «Отмена» уже видна: "+Math.round(cancelX)+","+Math.round(cancelY));
+                    updateOverlayStatus("● ОТКРЫВАЮ ФОРМУ ЗАЯВКИ");
+                    tapAt(marketOrderX,marketOrderY);
+                    handler.postDelayed(AutomationService.this::focusAndReadMinimum,Math.max(500,integer("open_order_delay_ms",700)));
                     return;
                 }
                 if(close!=null){closeX=close[0]*screenWidth/frame.getWidth();closeY=close[1]*screenHeight/frame.getHeight();frame.recycle();tapAt(closeX,closeY);}
                 else frame.recycle();
-                long sec=Math.min(10,(System.currentTimeMillis()-calibrationStartedAt)/1000);
-                updateOverlayStatus("● ПОИСК КНОПОК ("+sec+"/10 СЕК)");
+                long sec=Math.min(30,(System.currentTimeMillis()-calibrationStartedAt)/1000);
+                updateOverlayStatus("● ПОИСК КНОПОК ("+sec+"/30 СЕК)");
                 handler.postDelayed(AutomationService.this::calibrateStart,250);
             }
             @Override public void failure(String error){if(running)handler.postDelayed(AutomationService.this::calibrateStart,300);}
         });
+    }
+
+
+    private interface PriceReadCallback {
+        void done(float price,String raw,Bitmap frame);
+    }
+
+    private void readPriceRegion(String key,String fallback,PriceReadCallback callback) {
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a==null){callback.done(0f,"",null);return;}
+        a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
+            @Override public void success(Bitmap frame) {
+                try {
+                    int[] r=scaledRect(rect(key,fallback),frame.getWidth(),frame.getHeight());
+                    Bitmap crop=Bitmap.createBitmap(frame,r[0],r[1],Math.max(1,r[2]-r[0]),Math.max(1,r[3]-r[1]));
+                    TextRecognizer recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+                    recognizer.process(InputImage.fromBitmap(crop,0))
+                            .addOnSuccessListener(text -> {
+                                String raw=text.getText();
+                                float price=0f;
+                                try { price=KemtizEngine.parsePrice(raw); } catch(Exception ignored) {}
+                                callback.done(price,raw,frame);
+                            })
+                            .addOnFailureListener(error -> callback.done(0f,error.getMessage(),frame))
+                            .addOnCompleteListener(task -> { crop.recycle(); recognizer.close(); });
+                } catch(Exception error) {
+                    callback.done(0f,error.getMessage(),frame);
+                }
+            }
+            @Override public void failure(String error){callback.done(0f,error,null);}
+        });
+    }
+
+    private void focusAndReadMinimum() {
+        if(!running)return;
+        if(System.currentTimeMillis()-calibrationStartedAt>STARTUP_TIMEOUT_MS){stopForStartup("Истёк лимит 30 секунд до чтения минимальной цены.");return;}
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a==null){stopForStartup("Служба доступности отключена.");return;}
+        updateOverlayStatus("● ОТКРЫВАЮ КЛАВИАТУРУ");
+        log("[PROBE] Нажимаю поле минимальной цены "+Math.round(inputX)+","+Math.round(inputY)+" — вызываю экранную клавиатуру.");
+        a.tapScaled(inputX,inputY,screenWidth,screenHeight,displayWidth,displayHeight);
+        handler.postDelayed(() -> readPriceRegion("minimum","650,390,875,460",(price,raw,frame)->{
+            if(frame!=null)frame.recycle();
+            if(!running)return;
+            if(price<=0f || price<=0.03f) {
+                log("[PROBE] Не удалось прочитать исходную минимальную цену из поля: '"+raw+"'. Не меняю и не подтверждаю заявку.");
+                stopForStartup("Не распознана минимальная цена.");
+                return;
+            }
+            minimumPrice=price;
+            minimumCandidate=price;
+            minimumStableCount=2;
+            log("[PROBE] Исходная минимальная цена сохранена: "+KemtizEngine.format(minimumPrice)+" G.");
+            enterProbePrice();
+        }),Math.max(700,integer("keyboard_delay_ms",1000)));
+    }
+
+    private void enterProbePrice() {
+        if(!running)return;
+        KemtizAccessibilityService a=KemtizAccessibilityService.active;
+        if(a==null){stopForStartup("Служба доступности отключена перед вставкой цены.");return;}
+        updateOverlayStatus("● ВСТАВЛЯЮ 0.03 G");
+        String mode=str("input_mode","phone");
+        log("[PROBE] Режим ввода: "+("pc".equals(mode)?"BlueStacks / Ctrl+V":"Телефон / экранная клавиатура")+". Проверяю поле до подтверждения.");
+        a.pastePriceAt("0.03",inputX,inputY,screenWidth,screenHeight,displayWidth,displayHeight,mode,
+                () -> verifyInputAndConfirm(0.03f,0,true));
+    }
+
+    private void verifyInputAndConfirm(float expected,int attempt,boolean probe) {
+        if(!running)return;
+        readPriceRegion("minimum","650,390,875,460",(price,raw,frame)->{
+            float[] submit=null;
+            if(frame!=null) {
+                submit=findColorCenter(frame,.38f,.62f,.76f,.84f,0);
+                if(submit!=null) {
+                    confirmX=submit[0]*screenWidth/frame.getWidth();
+                    confirmY=submit[1]*screenHeight/frame.getHeight();
+                }
+                frame.recycle();
+            }
+            if(!running)return;
+            if(price>0f && Math.abs(KemtizEngine.round(price)-KemtizEngine.round(expected))<=0.001f && submit!=null) {
+                log("[INPUT] Поле проверено: "+KemtizEngine.format(price)+" G. Кнопка подтверждения найдена.");
+                tapAt(confirmX,confirmY);
+                handler.postDelayed(() -> {
+                    if(probe) verifyProbeSubmitted(0);
+                    else {
+                        orderStarted=System.currentTimeMillis();
+                        lastCancelTap=0L;
+                        log("[ORDER] Подтверждение отправлено для цены "+KemtizEngine.format(expected)+" G.");
+                        schedule(integer("balance_check_interval_ms",250));
+                    }
+                },integer("after_confirm_delay_ms",300));
+                return;
+            }
+            log("[INPUT] Проверка не пройдена: ожидалось "+KemtizEngine.format(expected)+", OCR='"+raw+"'. Подтверждение не нажимаю.");
+            if(attempt<1 && System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS) {
+                KemtizAccessibilityService service=KemtizAccessibilityService.active;
+                if(service!=null) {
+                    service.pastePriceAt(KemtizEngine.format(expected),inputX,inputY,screenWidth,screenHeight,
+                            displayWidth,displayHeight,str("input_mode","phone"),
+                            () -> verifyInputAndConfirm(expected,attempt+1,probe));
+                }
+            } else if(probe) stopForStartup("Не удалось подтвердить, что в поле стоит ровно 0.03 G.");
+            else {
+                log("[ORDER] Цена не прошла проверку ввода. Заявка не отправлена.");
+                finishWithoutPurchase();
+            }
+        });
+    }
+
+    private void verifyProbeSubmitted(int attempt) {
+        if(!running)return;
+        updateOverlayStatus("● ПРОВЕРЯЮ ЗАЯВКУ 0.03");
+        readPriceRegion("request","1217,102,1347,136",(price,raw,frame)->{
+            boolean cancelFound=false;
+            if(frame!=null) {
+                float[] cancel=findColorCenter(frame,.78f,.18f,.995f,.30f,1);
+                cancelFound=cancel!=null;
+                if(cancel!=null) {
+                    cancelX=cancel[0]*screenWidth/frame.getWidth();
+                    cancelY=cancel[1]*screenHeight/frame.getHeight();
+                }
+                frame.recycle();
+            }
+            if(!running)return;
+            if(price>0f && Math.abs(price-0.03f)<=0.001f && cancelFound) {
+                probeVerified=true;
+                log("[PROBE] УСПЕХ: на экране подтверждена заявка 0.03 G и найдена кнопка «Отмена».");
+                updateOverlayStatus("● ЗАЯВКА 0.03 ПОДТВЕРЖДЕНА");
+                lastRefresh=System.currentTimeMillis();
+                handler.postDelayed(this::scan,500);
+                return;
+            }
+            if(attempt<3 && System.currentTimeMillis()-calibrationStartedAt<STARTUP_TIMEOUT_MS) {
+                log("[PROBE] Проверка результата "+(attempt+1)+"/4: цена='"+raw+"', кнопка отмены="+(cancelFound?"найдена":"не найдена")+". Повторяю чтение.");
+                handler.postDelayed(() -> verifyProbeSubmitted(attempt+1),500);
+            } else {
+                stopForStartup("Не удалось доказать, что заявка 0.03 G выставлена и кнопка «Отмена» появилась. Дальше не торгую.");
+            }
+        });
+    }
+
+    private void stopForStartup(String reason) {
+        log("[STARTUP] "+reason);
+        updateOverlayStatus("● ОШИБКА ПОДГОТОВКИ");
+        stopAutomation();
     }
 
     private void scan() {
@@ -344,8 +496,8 @@ public class AutomationService extends Service {
         busy = false;
         if (!running) return;
         if (!initialized && calibrationStartedAt > 0L
-                && System.currentTimeMillis() - calibrationStartedAt > 10000L) {
-            log("[STARTUP] Общий лимит запуска 10 секунд превышен. Останавливаюсь без торговых действий.");
+                && System.currentTimeMillis() - calibrationStartedAt > STARTUP_TIMEOUT_MS) {
+            log("[STARTUP] Общий лимит запуска 30 секунд превышен. Останавливаюсь без торговых действий.");
             stopAutomation();
             return;
         }
