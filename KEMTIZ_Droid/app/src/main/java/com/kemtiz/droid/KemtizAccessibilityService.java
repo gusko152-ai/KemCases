@@ -216,7 +216,8 @@ public class KemtizAccessibilityService extends AccessibilityService {
                     menuPasted=clickPasteMenu(menu);
                     menu.recycle();
                 }
-                if(finished!=null)main.postDelayed(finished,menuPasted?350:800);
+                if(!menuPasted) MainActivity.logLine("[INPUT] Android не подтвердил нажатие «Вставить» из контекстного меню. Выполню OCR-проверку поля; заявка без совпадения цены отправлена не будет.");
+                if(finished!=null)main.postDelayed(finished,menuPasted?250:500);
             },450);
         },wait);
     }
