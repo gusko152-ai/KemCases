@@ -47,11 +47,13 @@ public class MainActivity extends Activity {
         replaceIfOld(e,p,"screen_height","720","900");
         replaceIfOld(e,p,"request","1229,110,1332,134","1217,102,1347,136");
         replaceIfOld(e,p,"minimum","706,368,831,396","650,390,875,460");
+        replaceIfOld(e,p,"minimum","755,396,965,464","650,390,875,460");
         replaceIfOld(e,p,"balance","1419,26,1519,53","1404,21,1544,55");
         replaceIfOld(e,p,"open_order","1493,129","1474,124");
         replaceIfOld(e,p,"confirm","792,606","900,665");
         replaceIfOld(e,p,"cancel","1509,198","1467,198");
         replaceIfOld(e,p,"price_input","767,383","760,425");
+        replaceIfOld(e,p,"price_input","860,430","760,425");
         replaceIfOld(e,p,"close","1203,281","1345,320");
         replaceIfOld(e,p,"cancel_check","1509,198","1467,198");
         e.apply();
