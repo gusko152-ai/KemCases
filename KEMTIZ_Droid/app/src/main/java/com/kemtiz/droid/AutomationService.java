@@ -389,7 +389,7 @@ public class AutomationService extends Service {
     private void verifyProbeSubmitted(int attempt) {
         if(!running)return;
         updateOverlayStatus("● ПРОВЕРЯЮ ЗАЯВКУ 0.03");
-        readPriceRegion("request","1217,102,1347,136",(price,raw,frame)->{
+        readPriceRegion("own_request","1217,165,1347,195",(price,raw,frame)->{
             boolean cancelFound=false;
             if(frame!=null) {
                 float[] cancel=findColorCenter(frame,.78f,.18f,.995f,.30f,1);
