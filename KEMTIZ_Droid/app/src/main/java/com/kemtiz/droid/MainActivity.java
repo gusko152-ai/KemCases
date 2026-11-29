@@ -37,19 +37,19 @@ public class MainActivity extends Activity {
             .remove("close").remove("cancel_check").remove("error_point").apply();
     }
     private void buildShell() {
-        LinearLayout root=new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(bg); root.setPadding(dp(16),dp(14),dp(16),dp(8));
+        LinearLayout root=new LinearLayout(this); root.setOrientation(1); root.setBackgroundColor(bg); root.setPadding(dp(8),dp(7),dp(8),dp(4));
         LinearLayout header=new LinearLayout(this); header.setOrientation(1);
-        header.addView(text("KEMTIZ",26,fg,true)); header.addView(text("DROID  •  MARKET AUTOMATION",10,muted,true)); root.addView(header);
+        header.addView(text("KEMTIZ",20,fg,true)); header.addView(text("DROID  •  MARKET AUTOMATION",9,muted,true)); root.addView(header);
         View divider=new View(this); divider.setBackgroundColor(0xff29374b);
-        LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(-1,dp(1)); dl.topMargin=dp(12);dl.bottomMargin=dp(10);root.addView(divider,dl);
+        LinearLayout.LayoutParams dl=new LinearLayout.LayoutParams(-1,dp(1)); dl.topMargin=dp(6);dl.bottomMargin=dp(5);root.addView(divider,dl);
         content=new LinearLayout(this);content.setOrientation(1);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         nav=new LinearLayout(this);nav.setOrientation(0);nav.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(-1,dp(58));nl.topMargin=dp(8);root.addView(nav,nl);
+        LinearLayout.LayoutParams nl=new LinearLayout.LayoutParams(-1,dp(36));nl.topMargin=dp(8);root.addView(nav,nl);
         setContentView(root); addNav("Главная",HOME);addNav("Доступ",CONNECT);addNav("Настройки",SETTINGS);addNav("Журнал",LOG);
     }
     private void addNav(String name,int target) {
-        TextView item=text(name,11,muted,true);item.setGravity(Gravity.CENTER);item.setPadding(dp(3),0,dp(3),0);
+        TextView item=text(name,10,muted,true);item.setGravity(Gravity.CENTER);item.setPadding(dp(3),0,dp(3),0);
         item.setOnClickListener(v->{saveIfNeeded();showPage(target);});nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));
     }
     private void showPage(int target) {
@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
     }
     private void homePage() {
         heading("Панель управления","Запускай KEMTIZ и следи за состоянием");
-        LinearLayout c=card();add(c,"СОСТОЯНИЕ",10,muted,true);add(c,"Готов к работе",19,accent,true);
+        LinearLayout c=card();add(c,"СОСТОЯНИЕ",10,muted,true);add(c,"Готов к работе",16,accent,true);
         add(c,"Открой плавающее окно. Системное разрешение захвата экрана появится сразу при его открытии — не нужно ждать нажатия «Старт».",12,muted,false);
         action(c,"ОТКРЫТЬ ПЛАВАЮЩЕЕ ОКНО",accent,v->openFloatingWindow());
         LinearLayout quick=card();add(quick,"БЫСТРЫЕ ДЕЙСТВИЯ",10,muted,true);
@@ -127,14 +127,14 @@ public class MainActivity extends Activity {
             field(c,"order_cancel_wait_ms","Ожидание до отмены заявки","1500",InputType.TYPE_CLASS_NUMBER);
             field(c,"repeat_after_cancel_wait_ms","Пауза перед повторной попыткой","500",InputType.TYPE_CLASS_NUMBER);
             field(c,"cancel_retry_interval_ms","Интервал повторной отмены","300",InputType.TYPE_CLASS_NUMBER);
-            field(c,"open_order_delay_ms","После открытия окна рынка","350",InputType.TYPE_CLASS_NUMBER);
+            field(c,"open_order_delay_ms","После открытия окна рынка","250",InputType.TYPE_CLASS_NUMBER);
             field(c,"refresh_gap_ms","Пауза между закрытиями окна","300",InputType.TYPE_CLASS_NUMBER);
-            field(c,"after_refresh_wait_ms","После обновления окна","1200",InputType.TYPE_CLASS_NUMBER);
-            field(c,"balance_check_interval_ms","Интервал проверки баланса","250",InputType.TYPE_CLASS_NUMBER);
-            field(c,"keyboard_delay_ms","Ожидание клавиатуры","500",InputType.TYPE_CLASS_NUMBER);
-            field(c,"after_confirm_delay_ms","После подтверждения","300",InputType.TYPE_CLASS_NUMBER);
+            field(c,"after_refresh_wait_ms","После обновления окна","850",InputType.TYPE_CLASS_NUMBER);
+            field(c,"balance_check_interval_ms","Интервал проверки баланса","180",InputType.TYPE_CLASS_NUMBER);
+            field(c,"keyboard_delay_ms","Ожидание клавиатуры","450",InputType.TYPE_CLASS_NUMBER);
+            field(c,"after_confirm_delay_ms","После подтверждения","200",InputType.TYPE_CLASS_NUMBER);
             field(c,"refresh_interval_ms","Обновление рынка","10000",InputType.TYPE_CLASS_NUMBER);
-            field(c,"loop_delay_ms","Интервал OCR-мониторинга","350",InputType.TYPE_CLASS_NUMBER);
+            field(c,"loop_delay_ms","Интервал OCR-мониторинга","250",InputType.TYPE_CLASS_NUMBER);
             add(c,"Автопоиск интерфейса ограничен 30 секундами. Если элементы не найдены, приложение остановится.",11,muted,false);
         }
         action(c,"СОХРАНИТЬ НАСТРОЙКИ",accent,v->save());
@@ -149,7 +149,7 @@ public class MainActivity extends Activity {
         logView=text("",12,0xffbcebd7,false);logView.setTextIsSelectable(true);
         logView.setText(getSharedPreferences("kemtiz_log",0).getString("entries","Пока нет событий.\n"));
         ScrollView s=new ScrollView(this);s.setBackground(rounded(0xff08101d,dp(12)));s.setPadding(dp(10),dp(10),dp(10),dp(10));s.addView(logView);
-        c.addView(s,new LinearLayout.LayoutParams(-1,dp(350)));
+        c.addView(s,new LinearLayout.LayoutParams(-1,dp(300)));
         action(c,"ОЧИСТИТЬ ЖУРНАЛ",0xff30445e,v->{logView.setText("");getSharedPreferences("kemtiz_log",0).edit().putString("entries","").apply();});
     }
     private void testOcr() {
@@ -159,10 +159,10 @@ public class MainActivity extends Activity {
         service.capture(new KemtizAccessibilityService.OcrCallback(){public void success(String value){logLine("OCR TEST: "+value);}public void failure(String error){logLine("OCR TEST ERROR: "+error);}});
     }
     private void heading(String title,String subtitle){add(content,title,16,fg,true);add(content,subtitle,10,muted,false);}
-    private LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(7),dp(7),dp(7),dp(7));c.setBackground(rounded(panel,dp(16)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);p.bottomMargin=dp(4);content.addView(c,p);return c;}
-    private void add(LinearLayout parent,String value,int size,int color,boolean bold){TextView t=text(value,size,color,bold);t.setPadding(0,dp(2),0,dp(2));parent.addView(t);}
-    private void action(LinearLayout parent,String label,int color,View.OnClickListener listener){TextView b=text(label,12,bg,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(6),dp(6),dp(6),dp(6));b.setBackground(rounded(color,dp(11)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(4);parent.addView(b,p);b.setOnClickListener(listener);}
-    private void field(LinearLayout parent,String key,String label,String fallback,int type){add(parent,label,12,muted,false);EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(14);e.setTextColor(fg);e.setInputType(type);e.setText(getSharedPreferences("kemtiz",0).getString(key,fallback));e.setPadding(dp(12),0,dp(12),0);e.setBackground(rounded(0xff0c1727,dp(9)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(34));p.topMargin=dp(2);p.bottomMargin=dp(5);parent.addView(e,p);fields.put(key,e);}
+    private LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(4),dp(4),dp(4),dp(4));c.setBackground(rounded(panel,dp(16)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(2);p.bottomMargin=dp(2);content.addView(c,p);return c;}
+    private void add(LinearLayout parent,String value,int size,int color,boolean bold){TextView t=text(value,size,color,bold);t.setPadding(0,dp(1),0,dp(1));parent.addView(t);}
+    private void action(LinearLayout parent,String label,int color,View.OnClickListener listener){TextView b=text(label,10,bg,true);b.setGravity(Gravity.CENTER);b.setPadding(dp(4),dp(3),dp(4),dp(3));b.setBackground(rounded(color,dp(11)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(2);parent.addView(b,p);b.setOnClickListener(listener);}
+    private void field(LinearLayout parent,String key,String label,String fallback,int type){add(parent,label,12,muted,false);EditText e=new EditText(this);e.setSingleLine(true);e.setTextSize(12);e.setTextColor(fg);e.setInputType(type);e.setText(getSharedPreferences("kemtiz",0).getString(key,fallback));e.setPadding(dp(12),0,dp(12),0);e.setBackground(rounded(0xff0c1727,dp(9)));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,dp(29));p.topMargin=dp(2);p.bottomMargin=dp(5);parent.addView(e,p);fields.put(key,e);}
     private void saveIfNeeded(){if(page==SETTINGS)save();}
     private void save(){android.content.SharedPreferences.Editor e=getSharedPreferences("kemtiz",0).edit();for(Map.Entry<String,EditText> item:fields.entrySet())e.putString(item.getKey(),item.getValue().getText().toString().trim());e.apply();logLine("Настройки сохранены.");}
     public static void logLine(String message){
