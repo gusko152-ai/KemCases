@@ -291,7 +291,9 @@ public class AutomationService extends Service {
                                 for(Text.TextBlock block:result.getTextBlocks())for(Text.Line line:block.getLines()) {
                                     android.graphics.Rect bounds=line.getBoundingBox();if(bounds==null)continue;
                                     float cx=bounds.centerX(),cy=bounds.centerY();
-                                    if(cx<frame.getWidth()*.28f||cx>frame.getWidth()*.68f||cy<frame.getHeight()*.25f||cy>frame.getHeight()*.72f)continue;
+                                    // Only the upper input row is the price field. Quantity is directly below.
+                                    if(cx<frame.getWidth()*.39f||cx>frame.getWidth()*.62f
+                                            ||cy<frame.getHeight()*.39f||cy>frame.getHeight()*.52f)continue;
                                     float value=0f;try{value=KemtizEngine.parsePrice(line.getText());}catch(Exception ignored){}
                                     if(value<=0f)continue;
                                     double score=Math.abs(cx-frame.getWidth()*.49f)/frame.getWidth()
@@ -339,6 +341,7 @@ public class AutomationService extends Service {
         if(a==null){stopForStartup("Служба доступности отключена.");return;}
         a.captureFrame(new KemtizAccessibilityService.FrameCallback(){
             @Override public void success(Bitmap frame) {
+                final boolean[] priceFieldFound={false};
                 TextRecognizer recognizer=TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
                 recognizer.process(InputImage.fromBitmap(frame,0))
                         .addOnSuccessListener(result -> {
@@ -350,8 +353,9 @@ public class AutomationService extends Service {
                                     android.graphics.Rect bounds=line.getBoundingBox();
                                     if(bounds==null)continue;
                                     float cx=bounds.centerX(), cy=bounds.centerY();
-                                    if(cx<frame.getWidth()*.30f || cx>frame.getWidth()*.66f
-                                            || cy<frame.getHeight()*.32f || cy>frame.getHeight()*.64f)continue;
+                                    // Restrict to the price row; never consider the quantity row below it.
+                                    if(cx<frame.getWidth()*.39f || cx>frame.getWidth()*.62f
+                                            || cy<frame.getHeight()*.39f || cy>frame.getHeight()*.52f)continue;
                                     float value=0f;
                                     try { value=KemtizEngine.parsePrice(line.getText()); } catch(Exception ignored) {}
                                     if(value<=0.03f)continue;
@@ -361,19 +365,24 @@ public class AutomationService extends Service {
                                 }
                             }
                             if(best!=null) {
+                                priceFieldFound[0]=true;
                                 inputX=best.centerX()*screenWidth/frame.getWidth();
                                 inputY=best.centerY()*screenHeight/frame.getHeight();
                                 prefs().edit().putString("price_input",Math.round(inputX)+","+Math.round(inputY)).apply();
                                 log("[VISION] Поле минимальной цены найдено по тексту OCR: "+Math.round(inputX)+","+Math.round(inputY)
                                         +", значение "+KemtizEngine.format(bestPrice)+" G.");
                             } else {
-                                log("[VISION] Текст поля не найден в центральной области. Использую заданную точку "+Math.round(inputX)+","+Math.round(inputY)+".");
+                                log("[VISION] Поле «Введите цену» в верхней строке не найдено. Не нажимаю на поле количества.");
                             }
                         })
                         .addOnCompleteListener(task -> {
                             recognizer.close();
                             frame.recycle();
                             if(!running)return;
+                            if(!priceFieldFound[0]) {
+                                stopForStartup("Не найдено поле цены. Безопасно остановился, поле количества не нажимал.");
+                                return;
+                            }
                             tapAt(inputX,inputY);
                             handler.postDelayed(() -> readPriceRegion("minimum","650,390,875,460",(price,raw,priceFrame)->{
                                 if(priceFrame!=null)priceFrame.recycle();
